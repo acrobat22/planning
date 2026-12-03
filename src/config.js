@@ -6,15 +6,15 @@
  * face à la zone de jeu (vers -z).
  *
  * Les sections communes (session, mains, saisie, sons, qualité…) viennent des
- * jeux « construction » et « market » ; la section `demo` est propre à la
- * démonstration du socle et sera remplacée par celle du nouveau jeu.
+ * jeux « construction » et « market » (via le socle) ; la section `planning`
+ * est propre à ce jeu.
  */
 
 export const CONFIG = Object.freeze({
   /** Textes de la page qui ne figurent pas dans `index.html`. */
   textes: Object.freeze({
     /** Description de l'aperçu 3D pour les lecteurs d'écran. */
-    descriptionApercu: 'Aperçu de la scène : une table en bois dans une pièce lumineuse',
+    descriptionApercu: 'Aperçu de la scène : un planning de la journée et des post-it sur une table, dans une pièce lumineuse',
   }),
 
   /** Décor photographié tout autour (Poly Haven, CC0). */
@@ -75,9 +75,9 @@ export const CONFIG = Object.freeze({
    * fournit la position et le regard).
    */
   camera: Object.freeze({
-    position: Object.freeze({ x: 0, y: 1.3, z: 0.35 }),
-    visee: Object.freeze({ x: 0, y: 0.72, z: -0.45 }),
-    champDeVision: 60,
+    position: Object.freeze({ x: 0, y: 1.6, z: 0.18 }),
+    visee: Object.freeze({ x: 0, y: 0.7, z: -0.36 }),
+    champDeVision: 66,
   }),
 
   mains: Object.freeze({
@@ -165,12 +165,20 @@ export const CONFIG = Object.freeze({
   }),
 
   /**
-   * Démonstration du socle : une table à portée de main du joueur assis et
-   * quelques blocs à déplacer. À remplacer par les réglages du nouveau jeu.
+   * Le jeu : un planning de la journée sur un pupitre incliné, des post-it à
+   * y placer. Tout est à portée de main du joueur assis (vérifié par
+   * `tests/disposition.test.js`).
    */
-  demo: Object.freeze({
+  planning: Object.freeze({
+    /** Heures des cases du planning, de gauche à droite. */
+    creneaux: Object.freeze([9, 12, 15, 18, 20]),
+    /** Fichier des activités (modifiable sans toucher au code). */
+    fichierActivites: './donnees/activites.json',
+    /** Couleur du texte des post-it et des étiquettes (contraste ≥ 7:1 vérifié par les tests). */
+    couleurTexte: '#1a1a1a',
+
     table: Object.freeze({
-      largeur: 1.0,
+      largeur: 1.3,
       profondeur: 0.6,
       hauteur: 0.72,
       epaisseurPlateau: 0.04,
@@ -178,15 +186,70 @@ export const CONFIG = Object.freeze({
       centreZ: -0.45,
       couleur: 0xb08a5e,
     }),
-    /** Blocs posés sur la table : position (x, z) et couleur pastel. */
-    blocs: Object.freeze([
-      Object.freeze({ x: -0.22, z: -0.35, couleur: 0xe8907e }),
-      Object.freeze({ x: 0, z: -0.3, couleur: 0x9cc9a8 }),
-      Object.freeze({ x: 0.22, z: -0.35, couleur: 0x8fb4e3 }),
-    ]),
-    /** Côté d'un bloc, en m. */
-    tailleBloc: 0.07,
-    /** Position du bouton « Accueil » sur la table (fond, à droite). */
-    positionBoutonAccueil: Object.freeze({ x: 0.32, z: -0.62 }),
+
+    /**
+     * Pupitre incliné posé sur la table : il porte une rangée de cases (une
+     * par heure), avec l'heure écrite au-dessus de chaque case. Incliné plutôt
+     * que vertical : les bras restent bas.
+     */
+    pupitre: Object.freeze({
+      /** Inclinaison par rapport à l'horizontale (environ 34°). */
+      angle: 0.6,
+      /** Bord avant, posé sur la table. */
+      avantZ: -0.31,
+      /** Longueur le long de la pente, et épaisseur de la planche. */
+      longueurPente: 0.3,
+      epaisseur: 0.015,
+      /** Cases : taille, écart entre elles, distance de leur centre au bord avant. */
+      largeurCreneau: 0.14,
+      hauteurCreneau: 0.15,
+      ecartCreneaux: 0.02,
+      distanceCreneau: 0.11,
+      /** Étiquettes des heures, au-dessus des cases. */
+      distanceEtiquette: 0.235,
+      hauteurEtiquette: 0.06,
+      /** Marge de la planche autour des cases. */
+      marge: 0.03,
+      couleur: 0xf2f0eb,
+    }),
+
+    /** Post-it un peu plus grands que nature (7,6 cm), pour un texte très gros. */
+    postIt: Object.freeze({
+      taille: 0.12,
+      epaisseur: 0.003,
+    }),
+
+    /** Réserve : une rangée de post-it à plat sur la table, devant le pupitre. */
+    reserve: Object.freeze({
+      z: -0.22,
+      pas: 0.14,
+    }),
+
+    /** Panneau des consignes, au-dessus du pupitre (texte clair sur fond sombre). */
+    panneau: Object.freeze({
+      largeur: 0.72,
+      hauteur: 0.2,
+      position: Object.freeze({ x: 0, y: 1.12, z: -0.66 }),
+      /** Inclinaison vers le haut (vers les yeux du joueur), en radians. */
+      inclinaison: -0.2,
+    }),
+
+    partie: Object.freeze({
+      /** Post-it de la première partie ; un de plus après chaque réussite, jusqu'au nombre de cases. */
+      nombreDepart: 3,
+      /** Distance entre le centre d'un post-it lâché et celui d'une case pour qu'il s'y colle (généreuse). */
+      distanceAccrochage: 0.09,
+    }),
+
+    indice: Object.freeze({
+      /** Sans post-it posé pendant ce délai, la bonne case est montrée d'elle-même (ms). */
+      delaiCoupDePouce: 30000,
+    }),
+
+    /** Boutons posés sur la table, de part et d'autre de la réserve. */
+    boutons: Object.freeze({
+      accueil: Object.freeze({ x: -0.52, z: -0.24 }),
+      action: Object.freeze({ x: 0.52, z: -0.24 }),
+    }),
   }),
 });

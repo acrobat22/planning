@@ -4,13 +4,14 @@
  * C'est le seul endroit qui connaît tous les modules (inversion des
  * dépendances) : chaque module reçoit ici ce dont il a besoin.
  *
- * Démonstration du socle : des blocs posés sur une table se prennent par
- * pincement (VR) ou à la souris (sans casque). Lâché au-dessus de la table, un
- * bloc s'y pose doucement ; ailleurs, il retourne à sa place. Un bouton
- * « Accueil » sur la table ramène à la page d'accueil.
- *
- * Pour un nouveau jeu : garder la partie « socle » ci-dessous, et remplacer
- * la partie « démonstration » (et le dossier `src/jeu/`).
+ * « Mon planning » : des post-it (« Repas », « Lecture »…) à placer sur le
+ * planning de la journée, posé sur un pupitre incliné.
+ * - Niveau « placer » : une consigne à la fois (« Placez « Repas » à 12 heures »).
+ * - Niveau « retenir » : le planning complet est montré ; après « J'ai
+ *   retenu », les post-it reviennent dans la réserve et on les replace de mémoire.
+ * Un post-it posé sur la mauvaise case retourne doucement dans la réserve ;
+ * « Un indice » (ou 30 secondes sans réussite) montre la bonne case.
+ * Chaque partie réussie ajoute un post-it, jusqu'à remplir les cinq cases.
  */
 
 import { Box3, Vector3 } from 'three';
@@ -25,12 +26,20 @@ import { Mains } from './entrees/mains.js';
 import { DetecteurPincement } from './entrees/detecteurPincement.js';
 import { Souris } from './entrees/souris.js';
 import { GestionnaireSaisie } from './objets/saisie.js';
+import { ObjetDeplacable } from './objets/objetDeplacable.js';
 import { Bouton3D } from './interface/bouton3D.js';
-import { dessinerMaison } from './interface/icones.js';
+import { dessinerLecture, dessinerMaison, dessinerOeil } from './interface/icones.js';
 import { ModeSansCasque } from './interface/modeSansCasque.js';
 import { Sons } from './interface/sons.js';
-import { construireTable, creerBlocs } from './jeu/demo.js';
-import { estAuDessusDeLaTable } from './jeu/zoneTable.js';
+import { validerActivites } from './jeu/activites.js';
+import { creneauLePlusProche, positionsReserve } from './jeu/disposition.js';
+import { Indice } from './jeu/indice.js';
+import { PanneauConsigne } from './jeu/panneau.js';
+import { NIVEAUX, PHASES, Partie, nombreSuivant } from './jeu/partie.js';
+import { creerPostIt, libererPostIt } from './jeu/postIt.js';
+import { Pupitre } from './jeu/pupitre.js';
+import { construireTable } from './jeu/table.js';
+import { melanger, tirerPlanning } from './jeu/tirage.js';
 
 // ───────────────────────────── Socle ─────────────────────────────
 
@@ -117,61 +126,231 @@ boutonEcouter.addEventListener('click', () => {
 document.addEventListener('click', () => sons.reveiller());
 
 // Temps de la dernière image, utilisé lors des pincements.
-let tempsCourant = 0;
+// Même horloge que la boucle de rendu (`performance.now()`), dès le départ.
+let tempsCourant = performance.now();
 
 const saisie = new GestionnaireSaisie(CONFIG.saisie);
 
-// ───────────────────────── Démonstration ─────────────────────────
-// À remplacer par le contenu du nouveau jeu.
+// ───────────────────────────── Le jeu ─────────────────────────────
 
-scene.add(construireTable(CONFIG.demo.table));
-const blocs = creerBlocs(CONFIG, scene);
-for (const bloc of blocs) {
-  saisie.ajouterObjet(bloc);
+const { planning } = CONFIG;
+
+/**
+ * Lit et vérifie le fichier des activités.
+ *
+ * @returns {Promise<readonly import('./jeu/activites.js').Activite[]>}
+ */
+async function chargerActivites() {
+  const reponse = await fetch(planning.fichierActivites);
+  if (!reponse.ok) {
+    throw new Error(`fichier ${planning.fichierActivites} introuvable (${reponse.status})`);
+  }
+  return validerActivites(await reponse.json(), planning.creneaux.length);
+}
+
+let activites;
+try {
+  activites = await chargerActivites();
+} catch (erreur) {
+  console.error('[main] Activités non chargées :', erreur);
+  zoneMessage.textContent = `Les activités n’ont pas pu être chargées : ${erreur.message}`;
+  throw erreur;
+}
+
+scene.add(construireTable(planning.table));
+const pupitre = new Pupitre(planning);
+scene.add(pupitre.objet3D);
+const panneau = new PanneauConsigne(planning.panneau, planning.table.hauteur, planning.table.couleur);
+scene.add(panneau.objet3D);
+const indice = new Indice(planning.indice);
+
+/** Choix du niveau sur l'accueil (boutons radio). */
+const listeNiveaux = document.getElementById('liste-niveaux');
+
+/** @returns {string} Niveau coché sur l'accueil. */
+function niveauChoisi() {
+  return listeNiveaux.querySelector('input[name="niveau"]:checked')?.value ?? NIVEAUX.placer;
 }
 
 /**
- * Lâché au-dessus de la table, un bloc s'y pose doucement ; sinon, il
- * retourne à sa place d'origine.
- *
- * @param {import('./objets/objetDeplacable.js').ObjetDeplacable} bloc - Bloc qui vient d'être lâché.
+ * @typedef {object} PostItEnJeu
+ * @property {ObjetDeplacable} objet - Post-it saisissable.
+ * @property {import('./jeu/activites.js').Activite} activite - Son activité.
  */
-function surBlocLache(bloc) {
-  const centre = new Box3().setFromObject(bloc.objet3D).getCenter(new Vector3());
-  if (!estAuDessusDeLaTable(centre, CONFIG.demo.table)) {
-    bloc.renvoyer(tempsCourant);
+
+/** Nombre de post-it de la partie en cours. */
+let nombrePostIt = planning.partie.nombreDepart;
+/** @type {Partie | null} */
+let partie = null;
+/** @type {PostItEnJeu[]} */
+let postIts = [];
+
+/**
+ * Texte d'une heure dans une consigne (« 12 heures »).
+ *
+ * @param {number} indiceCreneau - Case du planning.
+ * @returns {string}
+ */
+function heureEnToutesLettres(indiceCreneau) {
+  return `${planning.creneaux[indiceCreneau]} heures`;
+}
+
+/** Met à jour le panneau des consignes selon l'état de la partie. */
+function afficherConsigne() {
+  if (partie.phase === PHASES.memorisation) {
+    panneau.afficher('Regardez bien votre journée.', 'Pincez « J’ai retenu » quand vous voulez.');
+  } else if (partie.estTerminee) {
+    const suite = nombrePostIt < planning.creneaux.length
+      ? 'Pincez « Rejouer » : un post-it de plus.'
+      : 'Pincez « Rejouer » : une autre journée.';
+    panneau.afficher('Bravo ! Votre journée est prête.', suite);
+  } else if (partie.niveau === NIVEAUX.placer) {
+    const { activite, indiceCreneau } = partie.affectationAttendue;
+    panneau.afficher(`Placez « ${activite.texte} » à ${heureEnToutesLettres(indiceCreneau)}.`,
+      'Besoin d’aide ? Pincez « Un indice ».');
+  } else {
+    panneau.afficher('Replacez les post-it de mémoire.', 'Besoin d’aide ? Pincez « Un indice ».');
+  }
+}
+
+/** Retire les post-it de la partie précédente et libère leur mémoire graphique. */
+function retirerPostIts() {
+  for (const { objet } of postIts) {
+    saisie.retirerObjet(objet);
+    scene.remove(objet.objet3D);
+    libererPostIt(objet.objet3D);
+  }
+  postIts = [];
+}
+
+/**
+ * Prépare une nouvelle partie : planning tiré au hasard, post-it mélangés
+ * dans la réserve (ou montrés sur le planning, au niveau « retenir »).
+ */
+function preparerPartie() {
+  retirerPostIts();
+  const affectations = tirerPlanning(activites, planning.creneaux.length, nombrePostIt);
+  partie = new Partie(niveauChoisi(), affectations);
+
+  const places = positionsReserve(nombrePostIt, planning.reserve, planning.table.hauteur, planning.postIt.epaisseur);
+  postIts = melanger(affectations).map(({ activite, indiceCreneau }, rang) => {
+    const objet3D = creerPostIt(activite, planning.postIt, planning.couleurTexte);
+    objet3D.position.set(places[rang].x, places[rang].y, places[rang].z);
+    scene.add(objet3D);
+    // La place d'origine (retour en cas d'erreur) est la place dans la réserve.
+    const objet = new ObjetDeplacable(objet3D, activite.id, scene, CONFIG.saisie);
+    if (partie.phase === PHASES.memorisation) {
+      // Montré à sa place sur le planning, le temps de le mémoriser.
+      objet3D.position.copy(pupitre.positionPose(indiceCreneau));
+      objet3D.quaternion.copy(pupitre.orientation);
+    } else {
+      saisie.ajouterObjet(objet);
+    }
+    return { objet, activite };
+  });
+
+  if (partie.phase === PHASES.placement) {
+    indice.nouvelleEtape(tempsCourant);
+  } else {
+    indice.terminer();
+  }
+  afficherConsigne();
+  afficherBoutons();
+}
+
+/**
+ * « J'ai retenu » : les post-it reviennent dans la réserve, dans un ordre
+ * nouveau, et deviennent saisissables à leur arrivée.
+ */
+function commencerPlacement() {
+  partie.commencerPlacement();
+  const places = positionsReserve(postIts.length, planning.reserve, planning.table.hauteur, planning.postIt.epaisseur);
+  melanger(postIts).forEach(({ objet }, rang) => {
+    objet.definirOrigine(new Vector3(places[rang].x, places[rang].y, places[rang].z));
+    objet.renvoyer(tempsCourant);
+  });
+  indice.nouvelleEtape(tempsCourant);
+  afficherConsigne();
+  afficherBoutons();
+}
+
+/**
+ * Un post-it vient d'être lâché : sur sa case, il s'y colle ; ailleurs, il
+ * retourne doucement dans la réserve (sans son d'erreur).
+ *
+ * @param {ObjetDeplacable} objet - Post-it lâché.
+ */
+function surPostItLache(objet) {
+  const centre = new Box3().setFromObject(objet.objet3D).getCenter(new Vector3());
+  const indiceCreneau = creneauLePlusProche(centre, pupitre.centres, planning.partie.distanceAccrochage);
+  if (indiceCreneau === null || !partie.poser(objet.identifiant, indiceCreneau)) {
+    objet.renvoyer(tempsCourant);
     return;
   }
-  const appui = new Vector3(centre.x, CONFIG.demo.table.hauteur, centre.z);
-  bloc.deplacerVers(bloc.positionPourPoserSur(appui), tempsCourant);
-  sons.jouerAccrochage();
-}
-
-/** Remet les blocs à leur place d'origine (au retour à l'accueil). */
-function remettreBlocsEnPlace() {
-  for (const bloc of blocs) {
-    bloc.renvoyer(tempsCourant);
+  objet.deplacerVers(pupitre.positionPose(indiceCreneau), tempsCourant, pupitre.orientation);
+  if (partie.estTerminee) {
+    indice.terminer();
+    sons.jouerReussite();
+  } else {
+    indice.nouvelleEtape(tempsCourant);
+    sons.jouerAccrochage();
   }
+  afficherConsigne();
+  afficherBoutons();
 }
 
-// Bouton « Accueil » posé sur la table : quitte la VR (ou le mode souris).
+/** « Rejouer » : nouvelle journée, avec un post-it de plus. */
+function rejouer() {
+  nombrePostIt = nombreSuivant(nombrePostIt, planning.creneaux.length);
+  preparerPartie();
+}
+
+/** Retour à l'accueil (ou changement de niveau) : on repart du nombre de départ. */
+function recommencer() {
+  nombrePostIt = planning.partie.nombreDepart;
+  preparerPartie();
+}
+
+// Boutons sur la table : « Accueil » à gauche (toujours là) ; à droite, le
+// bouton utile à ce moment (« J'ai retenu », « Un indice » ou « Rejouer »).
 const boutonAccueil = new Bouton3D(CONFIG.bouton, {
   libelle: 'Accueil',
   dessinerIcone: dessinerMaison,
   surAppui: () => revenirAAccueil(),
 });
-const { positionBoutonAccueil, table } = CONFIG.demo;
-boutonAccueil.objet3D.position.set(
-  positionBoutonAccueil.x,
-  table.hauteur + CONFIG.bouton.hauteur / 2,
-  positionBoutonAccueil.z,
-);
-scene.add(boutonAccueil.objet3D);
-const boutons = [boutonAccueil];
+const boutonRetenu = new Bouton3D(CONFIG.bouton, {
+  libelle: 'J’ai retenu',
+  dessinerIcone: dessinerLecture,
+  surAppui: () => commencerPlacement(),
+});
+const boutonIndice = new Bouton3D(CONFIG.bouton, {
+  libelle: 'Un indice',
+  dessinerIcone: dessinerOeil,
+  surAppui: () => indice.demander(),
+});
+const boutonRejouer = new Bouton3D(CONFIG.bouton, {
+  libelle: 'Rejouer',
+  dessinerIcone: dessinerLecture,
+  surAppui: () => rejouer(),
+});
+const boutons = [boutonAccueil, boutonRetenu, boutonIndice, boutonRejouer];
+for (const bouton of boutons) {
+  const { x, z } = bouton === boutonAccueil ? planning.boutons.accueil : planning.boutons.action;
+  bouton.objet3D.position.set(x, planning.table.hauteur + CONFIG.bouton.hauteur / 2, z);
+  scene.add(bouton.objet3D);
+}
+
+/** Affiche, à droite, le seul bouton utile à ce moment de la partie. */
+function afficherBoutons() {
+  boutonRetenu.objet3D.visible = partie.phase === PHASES.memorisation;
+  boutonIndice.objet3D.visible = partie.phase === PHASES.placement;
+  boutonRejouer.objet3D.visible = partie.estTerminee;
+}
 
 /**
  * Retour à la page d'accueil : en VR, la session est fermée ; sans casque, le
- * mode souris est quitté.
+ * mode souris est quitté. Une nouvelle partie se prépare ensuite
+ * (écouteur « sessionend » ou retour du mode sans casque).
  */
 function revenirAAccueil() {
   if (renderer.xr.isPresenting) {
@@ -181,6 +360,10 @@ function revenirAAccueil() {
   }
 }
 
+// Changer de niveau sur l'accueil prépare aussitôt la partie correspondante.
+listeNiveaux.addEventListener('change', () => recommencer());
+preparerPartie();
+
 // ─────────────────────── Entrées et session ──────────────────────
 
 /**
@@ -189,7 +372,7 @@ function revenirAAccueil() {
  */
 const ecouteursPincement = {
   surDebutPincement: (cote, point, options) => {
-    // Un pincement sur un bouton l'active ; ailleurs, il saisit un objet.
+    // Un pincement sur un bouton l'active ; ailleurs, il saisit un post-it.
     const boutonVise = boutons.find((bouton) => bouton.objet3D.visible && bouton.estVise(point));
     if (boutonVise) {
       boutonVise.appuyer(tempsCourant);
@@ -201,9 +384,9 @@ const ecouteursPincement = {
   surFinPincement: (cote) => {
     const objet = saisie.relacher(cote);
     if (objet) {
-      // Pendant son déplacement, l'objet ne peut pas être repris.
+      // Pendant son déplacement, le post-it ne peut pas être repris.
       saisie.retirerObjet(objet);
-      surBlocLache(objet);
+      surPostItLache(objet);
     }
   },
 };
@@ -222,7 +405,8 @@ const souris = new Souris({
   scene,
   objetsTenus: () => saisie.objetsTenus(),
   ecouteurs: ecouteursPincement,
-  // Pas de plan de glissement : l'objet tenu suit la surface sous le curseur.
+  // Pas de plan de glissement : le post-it tenu suit la surface sous le curseur
+  // (table, pupitre), à sa vraie distance.
   hauteurCible: () => null,
   reglages: CONFIG.souris,
 });
@@ -232,7 +416,7 @@ const modeSansCasque = new ModeSansCasque({
   barreAide: document.getElementById('barre-aide'),
   boutonEssayer: document.getElementById('bouton-souris'),
   boutonRetour: document.getElementById('bouton-retour'),
-}, souris, () => remettreBlocsEnPlace());
+}, souris, () => recommencer());
 
 const sessionXR = new SessionXR({
   renderer,
@@ -260,9 +444,13 @@ renderer.xr.addEventListener('sessionstart', () => {
   surveillant.reinitialiser();
   // En VR, ce sont les mains qui comptent : la souris est mise de côté.
   modeSansCasque.desactiver();
+  // La partie commence vraiment maintenant (le délai de l'indice part d'ici).
+  recommencer();
 });
-// Retour à l'accueil après la VR : la scène repart de zéro.
-renderer.xr.addEventListener('sessionend', () => remettreBlocsEnPlace());
+// Idem en entrant dans le mode souris.
+document.getElementById('bouton-souris').addEventListener('click', () => recommencer());
+// Retour à l'accueil après la VR : la prochaine partie repart de zéro.
+renderer.xr.addEventListener('sessionend', () => recommencer());
 
 // Boucle de rendu : `setAnimationLoop` est obligatoire en WebXR
 // (elle suit la fréquence d'affichage du casque).
@@ -281,11 +469,16 @@ renderer.setAnimationLoop((temps) => {
   for (const bouton of boutons) {
     bouton.mettreAJour(pointsDePincement, temps);
   }
-  for (const bloc of blocs) {
-    // Arrivé à destination : le bloc peut de nouveau être pris.
-    if (bloc.mettreAJour(temps)) {
-      saisie.ajouterObjet(bloc);
+  for (const { objet } of postIts) {
+    // Revenu dans la réserve : le post-it peut de nouveau être pris. Posé sur sa case, il y reste.
+    if (objet.mettreAJour(temps) && partie.phase === PHASES.placement && !partie.estPose(objet.identifiant)) {
+      saisie.ajouterObjet(objet);
     }
   }
+
+  // Indice : la case du prochain post-it à poser, avec son nom.
+  const attendue = indice.estVisible(temps) ? partie.affectationAttendue : null;
+  pupitre.montrerIndice(attendue && { indiceCreneau: attendue.indiceCreneau, texte: attendue.activite.texte });
+
   renderer.render(scene, camera);
 });

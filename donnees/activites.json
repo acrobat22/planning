@@ -1,0 +1,8 @@
+[
+  { "id": "repas", "texte": "Repas", "couleur": "#ffe27a", "icone": "assiette" },
+  { "id": "lecture", "texte": "Lecture", "couleur": "#b8e6a6", "icone": "livre" },
+  { "id": "promenade", "texte": "Promenade", "couleur": "#a9d6f5", "icone": "arbre" },
+  { "id": "medicaments", "texte": "Médicaments", "couleur": "#f9bfd0", "icone": "pilule" },
+  { "id": "telephone", "texte": "Téléphoner", "couleur": "#ffc98f", "icone": "telephone" },
+  { "id": "sieste", "texte": "Sieste", "couleur": "#d9cbf5", "icone": "lune" }
+]

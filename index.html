@@ -31,15 +31,33 @@
   <main class="panneau" aria-labelledby="titre">
     <h1 id="titre">Mon planning</h1>
     <p id="description">
-      Assis confortablement devant la table, déplacez les blocs avec vos mains.
+      Assis confortablement, placez vos activités sur le planning de la
+      journée, comme des post-it : le repas à midi, la lecture l’après-midi…
       Prenez tout votre temps : il n’y a ni chrono ni erreur possible.
     </p>
 
+    <fieldset class="choix-modele">
+      <legend>Choisissez votre exercice</legend>
+      <div id="liste-niveaux" class="liste-modeles">
+        <label class="carte-modele">
+          <input type="radio" name="niveau" value="placer" class="visuellement-cache" checked>
+          <span class="carte-modele-nom">Placer</span>
+          <span class="carte-modele-pieces">Découverte : une consigne à la fois.</span>
+        </label>
+        <label class="carte-modele">
+          <input type="radio" name="niveau" value="retenir" class="visuellement-cache">
+          <span class="carte-modele-nom">Retenir</span>
+          <span class="carte-modele-pieces">Mémoire : regardez la journée, puis replacez-la.</span>
+        </label>
+      </div>
+    </fieldset>
+
     <h2 id="titre-comment-jouer">Comment jouer</h2>
     <ol class="comment-jouer" aria-labelledby="titre-comment-jouer">
-      <li>Pincez un bloc avec le pouce et l’index pour le prendre.</li>
-      <li>Lâchez-le sur la table : il s’y pose doucement. Lâché ailleurs, il retourne à sa place.</li>
-      <li>Pincez « Accueil » sur la table pour revenir ici.</li>
+      <li>Lisez la consigne sur le panneau, au-dessus du planning.</li>
+      <li>Pincez un post-it avec le pouce et l’index pour le prendre.</li>
+      <li>Posez-le dans la case de la bonne heure : il s’y colle. Sinon, il retourne tout seul devant vous.</li>
+      <li>Besoin d’aide ? Pincez « Un indice » : la bonne case s’éclaire.</li>
     </ol>
 
     <button id="bouton-vr" class="bouton-vr" type="button"
@@ -57,7 +75,7 @@
       </button>
     </div>
     <p id="description-sons" class="note">
-      Un léger son accompagne la prise et la pose des blocs. Aucune voix.
+      Un léger son accompagne la prise et la pose des post-it. Aucune voix.
       « Écouter » permet de régler le volume avant de mettre le casque.
     </p>
 
@@ -65,7 +83,7 @@
       Essayer sans casque
     </button>
     <p id="description-souris" class="note">
-      Sur ordinateur, la souris remplace la main : cliquez et glissez pour déplacer un bloc.
+      Sur ordinateur, la souris remplace la main : cliquez et glissez pour déplacer un post-it.
     </p>
 
     <noscript>
@@ -76,7 +94,7 @@
   <!-- Barre d'aide du mode souris (affichée à la place de l'accueil). -->
   <section id="barre-aide" class="barre-aide" aria-label="Aide du mode souris" hidden>
     <p>
-      Cliquez sur un bloc et glissez-le sur la table, puis relâchez.
+      Cliquez sur un post-it et glissez-le dans une case du planning, puis relâchez.
     </p>
     <button id="bouton-retour" class="bouton-secondaire" type="button">
       Revenir à l’accueil (Échap)

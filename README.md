@@ -1,104 +1,101 @@
 # Mon planning (WebXR) — nom provisoire
 
 Jeu de **mémoire** en réalité virtuelle pour des **personnes âgées** : assis,
-on déplace des **post-it** (« Repas », « Lecture »…) sur un **planning
-horaire** de la journée, dans le navigateur du **Meta Quest 3**, sans
-installation.
+on place des **post-it** (« Repas », « Lecture »…) sur le **planning horaire**
+de la journée, dans le navigateur du **Meta Quest 3**, sans installation.
 
-> **État** : projet créé à partir du socle (`../socle`) le 2026-12-03. La
-> démonstration du socle (blocs sur une table) est encore en place ; le jeu
-> est en cours de conception (voir `CONTEXTE.md`, en local).
+- Un seul geste : le **pincement** (pouce + index) ; à l'ordinateur, la souris
+  remplace la main (« Essayer sans casque »).
+- Le planning est posé sur un **pupitre incliné**, tout est à portée de main
+  en restant assis ; cinq cases : 9 h, 12 h, 15 h, 18 h, 20 h.
+- Ni chrono ni échec : un post-it posé sur la mauvaise case retourne
+  doucement devant soi, sans son d'erreur.
 
-## Créer un nouveau jeu
+## Comment jouer
 
-```sh
-cd /Users/nathalie/Documents/sites/virtuelle
-cp -R socle mon-jeu
-cd mon-jeu
-git init -b main          # .gitignore est déjà prêt : le relire AVANT le premier commit
+Deux exercices, au choix sur la page d'accueil :
+
+| Exercice | Déroulé |
+|---|---|
+| **Placer** (découverte) | Le panneau donne une consigne à la fois, dans l'ordre des heures : « Placez « Repas » à 12 heures ». |
+| **Retenir** (mémoire) | Le planning complet est montré, aussi longtemps que voulu. Après « J'ai retenu », les post-it reviennent mélangés devant soi : on les replace de mémoire. |
+
+- **Un indice** : la bonne case s'entoure d'un contour épais et le nom de
+  l'activité y apparaît. Il s'allume aussi de lui-même après 30 secondes sans
+  post-it posé.
+- Chaque journée réussie ajoute un post-it (3, puis 4, puis 5). « Accueil »
+  ramène à la page d'accueil et repart de 3.
+- Le planning (activités et heures) est tiré au hasard à chaque partie.
+
+## État d'avancement
+
+| Étape | Contenu | État |
+|---|---|---|
+| 1 | Projet créé à partir du socle | ✅ |
+| 2 | Niveaux « Placer » et « Retenir », indice, journées de plus en plus longues | ✅ à valider en casque |
+| 3 | Niveau « Se souvenir » (questions sur le planning) | à faire |
+
+## Modifier les activités
+
+Les activités sont dans [donnees/activites.json](donnees/activites.json),
+modifiable sans toucher au code :
+
+```json
+[
+  { "id": "repas", "texte": "Repas", "couleur": "#ffe27a", "icone": "assiette" }
+]
 ```
 
-Puis, dans le nouveau dossier :
+- `id` : mot en minuscules, sans espace ni accent, unique.
+- `texte` : ce qui est écrit sur le post-it (court : il doit tenir sur une ligne).
+- `couleur` : couleur claire au format `#rrggbb` (le texte noir doit garder un
+  contraste d'au moins 7:1 : `node --test` le vérifie).
+- `icone` : `assiette`, `livre`, `arbre`, `pilule`, `telephone` ou `lune`.
 
-1. **Fichiers privés** : décider si `CLAUDE.md`, `CONTEXTE.md` et `CHANGELOG.md`
-   restent hors du dépôt (c'est le réglage par défaut du `.gitignore`, utile
-   pour un dépôt public). Décider **avant le premier commit**.
-2. **Identité** : titre et textes de `index.html`, `manifest.webmanifest`
-   (nom, description), `CONFIG.textes.descriptionApercu`,
-   `CONFIG.ambiance.cleDernierePlace` (nom du jeu), titulaire de `LICENSE`.
-3. **Contenu** : remplacer `src/jeu/` (démonstration) par le jeu, la section
-   `demo` de `src/config.js`, et la partie « Démonstration » de `src/main.js`.
-   Supprimer `tests/zoneTable.test.js` avec la démonstration.
-4. **Décor** : garder la pièce « Lebombo » ou ajouter des places 360° dans
-   `CONFIG.ambiance.places` (photo 4k + HDR 1k de Poly Haven). Avec plusieurs
-   places, une est tirée au hasard à chaque chargement (`?place=<nom>` en
-   impose une pour les réglages).
-5. **Icônes** : remplacer les icônes provisoires de `ressources/icones/`
-   (192, 512, 512 « maskable »), idéalement par un rendu du jeu.
-6. **Documentation** : compléter `CONTEXTE.md` (objectif, décisions datées),
-   ce `README.md` et `CHANGELOG.md`.
+Il faut au moins 5 activités (une par case). Un fichier mal écrit est refusé
+avec un message qui désigne l'activité fautive (affiché sur la page d'accueil).
 
 ## Structure
 
 ```
-index.html                 Page d'accueil : bouton VR, sons doux, « Essayer sans casque »
+index.html                 Page d'accueil : choix de l'exercice, bouton VR, sons doux, « Essayer sans casque »
 styles/accueil.css         Styles de la page (contraste ≥ 7:1)
 manifest.webmanifest       Application web installable (nom, icônes, couleurs)
 serveur.py                 Serveur local sans cache
+donnees/activites.json     Activités des post-it (texte, couleur, icône)
 vendor/three/              Three.js 0.186.1 (copie locale, licence MIT)
 vendor/webxr-input-profiles/  Modèles 3D des mains (licence MIT)
 ressources/environnements/ Pièce photographiée « Lebombo » (photo + HDR, Poly Haven, CC0)
 ressources/icones/         Icônes provisoires (à remplacer)
-ressources/modeles/        Modèles glTF du jeu (vide)
 src/
   main.js                  Crée les modules et les relie (seul point d'assemblage)
-  config.js                Tous les réglages ajustables
-  coeur/scene.js           Scène, caméra, rendu « appareil photo », soleil voilé, lumière de secours
-  coeur/ambiance.js        Décor photographié (photo projetée au sol + éclairage HDR)
-  coeur/choixPlace.js      Logique pure : choix du décor (au hasard, jamais deux fois de suite)
-  coeur/sessionXR.js       Démarrage et fin de la session WebXR
-  coeur/qualiteAdaptative.js  Logique pure : baisse la qualité si l'affichage ralentit
-  entrees/mains.js         Suivi et affichage des mains, signalement des pincements
-  entrees/detecteurPincement.js  Logique pure du pincement (deux seuils anti-tremblement)
-  entrees/souris.js        Souris à la place des mains (mode « Essayer sans casque »)
-  interface/bouton3D.js    Bouton 3D générique (libellés longs sur deux lignes)
-  interface/icones.js      Icônes dessinées (retour, œil, lecture, maison, tourner)
-  interface/modeSansCasque.js  Bascule accueil ↔ mode souris (Échap pour revenir)
-  interface/sons.js        Sons doux (Web Audio, sans fichier)
-  objets/saisie.js         Saisie, déplacement et relâchement des objets
-  objets/objetDeplacable.js  Objet saisissable : survol, déplacement en douceur, retour à sa place
-  objets/mouvement.js      Logique pure : adoucissement, interpolation, distance d'accrochage
-  objets/modeles3D.js      Chargement glTF (tentatives, textures vérifiées, éléments séparables)
-  objets/ombreContact.js   Ombre douce au pied des objets
-  jeu/demo.js              Démonstration : table et blocs (à remplacer)
-  jeu/zoneTable.js         Démonstration, logique pure : un objet lâché est-il sur la table ?
+  config.js                Tous les réglages ajustables (section `planning` pour le jeu)
+  coeur/                   Scène, décor, session WebXR, qualité adaptative (socle)
+  entrees/                 Mains, détecteur de pincement, souris (socle)
+  interface/               Boutons 3D, icônes, sons, mode sans casque (socle)
+  objets/                  Saisie, objet déplaçable, mouvements, chargement glTF (socle)
+  jeu/activites.js         Logique pure : validation du fichier des activités, contraste
+  jeu/tirage.js            Logique pure : planning tiré au hasard, mélange de la réserve
+  jeu/partie.js            Logique pure : niveaux, phases, post-it posés, consigne attendue
+  jeu/indice.js            Logique pure : quand montrer la bonne case
+  jeu/disposition.js       Logique pure : pupitre, cases, réserve, case visée (portée testée)
+  jeu/dessins.js           Icônes des activités et texte ajusté (canevas 2D)
+  jeu/table.js             Table
+  jeu/pupitre.js           Pupitre incliné : cases, heures, indice
+  jeu/postIt.js            Post-it (papier coloré, icône, texte)
+  jeu/panneau.js           Panneau des consignes
 tests/                     Tests des fonctions pures (node --test)
 ```
 
-## Provenance des modules
+## Modules repris du socle
 
-Pour reporter une correction d'un jeu vers le socle (ou l'inverse), comparer
-avec `diff` les fichiers indiqués.
+Les dossiers `coeur/`, `entrees/`, `interface/` et `objets/` viennent du socle
+(`../socle`, version 0.1.0 ; voir son README, « Provenance des modules »).
+Une seule modification, à reporter dans le socle si elle sert à d'autres jeux :
 
-| Fichier du socle | Repris de | Modifications |
-|---|---|---|
-| `serveur.py`, `LICENSE`, `vendor/` | identiques dans les deux jeux | — |
-| `coeur/qualiteAdaptative.js`, `entrees/mains.js`, `entrees/detecteurPincement.js`, `interface/sons.js`, `interface/modeSansCasque.js` | identiques dans les deux jeux | — |
-| `coeur/sessionXR.js` | `market` | — (contient `terminer()`, absent de `construction`) |
-| `coeur/ambiance.js`, `coeur/choixPlace.js` | `market` | en-tête de `choixPlace.js` |
-| `coeur/scene.js` | `market` | cible du soleil dans `CONFIG.soleil.cible` (au lieu de l'étal), description de l'aperçu en paramètre, soleil renvoyé (qualité adaptative) |
-| `entrees/souris.js` | `market` | noms ignorés par le curseur dans `CONFIG.souris.nomsIgnores` (au lieu d'une liste en dur) |
-| `interface/bouton3D.js`, `interface/icones.js` | `construction` | — (version la plus récente) |
-| `objets/saisie.js` | `market/src/jeu/` | — |
-| `objets/mouvement.js` | `market/src/jeu/` (ex `construction/…/accrochage.js`) | — |
-| `objets/objetDeplacable.js` | `market/src/jeu/exemplaire.js` | classe renommée `ObjetDeplacable`, `identifiant` au lieu de `idArticle`, sans `estDansPanier` (propre au marché) |
-| `objets/modeles3D.js`, `objets/ombreContact.js` | `market/src/marche/` | — |
-| `index.html`, `styles/accueil.css`, `manifest.webmanifest` | `market` | textes génériques |
-| tests | `market` | chemin de `mouvement.js` |
-
-Les commentaires des modules repris tels quels parlent encore de « briques »
-ou d'« articles » : ils ont été laissés identiques aux originaux, pour que
-`diff` ne montre que les vraies différences.
+- `objets/objetDeplacable.js` : `deplacerVers()` accepte une orientation
+  d'arrivée (post-it collé sur le pupitre incliné) et `definirOrigine()`
+  change la place de retour (réserve remélangée au niveau « Retenir »).
 
 ## Lancer le projet en local
 

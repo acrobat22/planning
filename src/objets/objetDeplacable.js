@@ -39,7 +39,8 @@ export class ObjetDeplacable {
 
     /**
      * Déplacement en cours (retour à sa place ou vers une autre position), ou `null`.
-     * @type {{ debut: number, position: Vector3, orientation: Quaternion, arrivee: Vector3 } | null}
+     * @type {{ debut: number, position: Vector3, orientation: Quaternion, arrivee: Vector3,
+     *   orientationArrivee: Quaternion } | null}
      */
     this.retour = null;
   }
@@ -64,18 +65,29 @@ export class ObjetDeplacable {
 
   /**
    * Lance un déplacement en douceur (en arc) vers une position ; l'objet
-   * reprend en chemin son orientation d'origine.
+   * prend en chemin l'orientation demandée (par défaut, son orientation d'origine).
    *
    * @param {Vector3} arrivee - Position d'arrivée (repère de la scène).
    * @param {number} temps - Instant courant, en ms.
+   * @param {Quaternion} [orientationArrivee] - Orientation à l'arrivée (par exemple celle d'un pupitre incliné).
    */
-  deplacerVers(arrivee, temps) {
+  deplacerVers(arrivee, temps, orientationArrivee = this.orientationOrigine) {
     this.retour = {
       debut: temps,
       position: this.objet3D.position.clone(),
       orientation: this.objet3D.quaternion.clone(),
       arrivee: arrivee.clone(),
+      orientationArrivee: orientationArrivee.clone(),
     };
+  }
+
+  /**
+   * Change la place d'origine (celle où l'objet retourne quand on le renvoie).
+   *
+   * @param {Vector3} position - Nouvelle place d'origine (repère de la scène).
+   */
+  definirOrigine(position) {
+    this.positionOrigine.copy(position);
   }
 
   /**
@@ -113,7 +125,7 @@ export class ObjetDeplacable {
     // Trajet en arc : l'objet remonte un peu, puis redescend à sa place.
     const arc = Math.sin(progression * Math.PI) * this.reglages.hauteurArcRetour;
     this.objet3D.position.set(point.x, point.y + arc, point.z);
-    this.objet3D.quaternion.slerpQuaternions(this.retour.orientation, this.orientationOrigine, progression);
+    this.objet3D.quaternion.slerpQuaternions(this.retour.orientation, this.retour.orientationArrivee, progression);
     if (progression < 1) {
       return false;
     }
