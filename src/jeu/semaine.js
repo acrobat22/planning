@@ -17,16 +17,17 @@
  * @param {readonly import('./activites.js').Activite[]} activites - Activités connues.
  * @param {readonly number[]} creneaux - Heures des lignes du planning.
  * @param {readonly { id: string }[]} jours - Jours de la semaine (colonnes du planning).
- * @param {number} maximum - Nombre maximal de lignes (post-it tenant dans la réserve).
  * @returns {readonly Required<import('./tirage.js').Affectation>[]} Planning rangé jour par jour, puis dans l'ordre des heures.
  * @throws {Error} Avec un message clair si le fichier est mal écrit.
  */
-export function validerSemaine(donnees, activites, creneaux, jours, maximum) {
+export function validerSemaine(donnees, activites, creneaux, jours) {
   if (!Array.isArray(donnees)) {
     throw new Error('« Ma semaine » doit contenir une liste : [ { "jour": …, "heure": …, "activite": … }, … ].');
   }
-  if (donnees.length === 0 || donnees.length > maximum) {
-    throw new Error(`« Ma semaine » doit contenir de 1 à ${maximum} activités (il y en a ${donnees.length}).`);
+  // Pas de maximum à vérifier : une activité par case en fixe un (jours × heures),
+  // et la réserve reçoit les post-it par paquets.
+  if (donnees.length === 0) {
+    throw new Error('« Ma semaine » doit contenir au moins une activité.');
   }
   const casesPrises = new Set();
   const planning = donnees.map((ligne, indice) => {

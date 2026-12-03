@@ -1,8 +1,12 @@
 [
-  { "jour": "lundi", "heure": 8, "activite": "medicaments" },
+  { "jour": "lundi", "heure": 8, "activite": "petit-dejeuner" },
+  { "jour": "lundi", "heure": 12, "activite": "repas" },
+  { "jour": "lundi", "heure": 15, "activite": "promenade" },
+  { "jour": "lundi", "heure": 20, "activite": "medicaments" },
   { "jour": "mardi", "heure": 15, "activite": "promenade" },
   { "jour": "mercredi", "heure": 12, "activite": "repas" },
   { "jour": "jeudi", "heure": 15, "activite": "telephone" },
+  { "jour": "vendredi", "heure": 20, "activite": "lecture" },
   { "jour": "samedi", "heure": 15, "activite": "sieste" },
   { "jour": "dimanche", "heure": 12, "activite": "repas" }
 ]

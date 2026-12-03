@@ -14,6 +14,8 @@
  * « Un indice » (ou 30 secondes sans réussite) montre la bonne case.
  * Chaque partie réussie passe à l'étape suivante : un jour, puis deux, trois,
  * enfin toute la semaine (jours mis en valeur sur le tableau).
+ * La réserve reçoit les post-it par paquets (7 au plus devant le tableau) :
+ * quand un paquet est posé, le suivant descend doucement sur la table.
  * « Ma semaine » propose à la place la vraie semaine de la personne (fichier
  * `donnees/ma-semaine.json`), toujours la même.
  */
@@ -167,7 +169,7 @@ async function chargerSemaine() {
       // Pas de semaine personnelle : rien d'anormal.
       return null;
     }
-    return validerSemaine(await reponse.json(), activites, planning.creneaux, planning.jours, planning.reserve.maximum);
+    return validerSemaine(await reponse.json(), activites, planning.creneaux, planning.jours);
   } catch (erreur) {
     console.error('[main] « Ma semaine » non chargée :', erreur);
     zoneMessageSemaine.textContent = `« Ma semaine » n’a pas pu être lue : ${erreur.message}`;
@@ -218,7 +220,11 @@ function niveauChoisi() {
  * @typedef {object} PostItEnJeu
  * @property {ObjetDeplacable} objet - Post-it saisissable.
  * @property {import('./jeu/activites.js').Activite} activite - Son activité.
+ * @property {number} rangPaquet - Paquet avec lequel il arrive dans la réserve.
  */
+
+/** Hauteur d'où descend un post-it qui arrive dans la réserve avec son paquet, en m. */
+const HAUTEUR_ARRIVEE = 0.12;
 
 /** Étape d'une semaine au hasard (avance après chaque réussite). */
 let indiceEtape = 0;
@@ -270,33 +276,40 @@ function retirerPostIts() {
 }
 
 /**
- * Prépare une nouvelle partie : planning tiré au hasard, post-it mélangés
- * dans la réserve (ou montrés sur le planning, au niveau « retenir »), jours
- * de la partie mis en valeur sur le tableau.
+ * Prépare une nouvelle partie : planning tiré au hasard, post-it du premier
+ * paquet mélangés dans la réserve, les autres cachés en attendant leur tour
+ * (au niveau « retenir », tous montrés sur le planning), jours de la partie
+ * mis en valeur sur le tableau.
  */
 function preparerPartie() {
   retirerPostIts();
   const affectations = estMaSemaine()
     ? semainePersonnelle
     : tirerSemaine(activites, planning.creneaux, planning.jours.length, etapes[indiceEtape]);
-  partie = new Partie(niveauChoisi(), affectations);
+  partie = new Partie(niveauChoisi(), affectations, planning.reserve.maximum);
   pupitre.montrerJours(partie.jours);
 
-  const places = positionsReserve(affectations.length, planning.reserve, planning.table.hauteur, planning.postIt.epaisseur);
-  postIts = melanger(affectations).map(({ activite, indiceJour, indiceCreneau }, rang) => {
-    const objet3D = creerPostIt(activite, planning.postIt, planning.couleurTexte);
-    objet3D.position.set(places[rang].x, places[rang].y, places[rang].z);
-    scene.add(objet3D);
-    // La place d'origine (retour en cas d'erreur) est la place dans la réserve.
-    const objet = new ObjetDeplacable(objet3D, activite.id, scene, CONFIG.saisie);
-    if (partie.phase === PHASES.memorisation) {
-      // Montré à sa place sur le planning, le temps de le mémoriser.
-      objet3D.position.copy(pupitre.positionPose(indiceJour, indiceCreneau));
-      objet3D.quaternion.copy(pupitre.orientation);
-    } else {
-      saisie.ajouterObjet(objet);
-    }
-    return { objet, activite };
+  postIts = [...Array(partie.nombrePaquets).keys()].flatMap((rangPaquet) => {
+    const paquet = partie.paquet(rangPaquet);
+    const places = positionsReserve(paquet.length, planning.reserve, planning.table.hauteur, planning.postIt.epaisseur);
+    return melanger(paquet).map(({ activite, indiceJour, indiceCreneau }, rang) => {
+      const objet3D = creerPostIt(activite, planning.postIt, planning.couleurTexte);
+      objet3D.position.set(places[rang].x, places[rang].y, places[rang].z);
+      scene.add(objet3D);
+      // La place d'origine (retour en cas d'erreur) est la place dans la réserve.
+      const objet = new ObjetDeplacable(objet3D, activite.id, scene, CONFIG.saisie);
+      if (partie.phase === PHASES.memorisation) {
+        // Montré à sa place sur le planning, le temps de le mémoriser.
+        objet3D.position.copy(pupitre.positionPose(indiceJour, indiceCreneau));
+        objet3D.quaternion.copy(pupitre.orientation);
+      } else if (rangPaquet === 0) {
+        saisie.ajouterObjet(objet);
+      } else {
+        // Caché à sa place dans la réserve, en attendant son paquet.
+        objet3D.visible = false;
+      }
+      return { objet, activite, rangPaquet };
+    });
   });
 
   if (partie.phase === PHASES.placement) {
@@ -309,30 +322,56 @@ function preparerPartie() {
 }
 
 /**
- * « J'ai retenu » : les post-it reviennent dans la réserve, dans un ordre
- * nouveau, et deviennent saisissables à leur arrivée.
+ * « J'ai retenu » : les post-it du premier paquet reviennent dans la réserve,
+ * dans un ordre nouveau, et deviennent saisissables à leur arrivée ; les
+ * autres quittent le planning et attendent, cachés, leur paquet.
  */
 function commencerPlacement() {
   partie.commencerPlacement();
-  const places = positionsReserve(postIts.length, planning.reserve, planning.table.hauteur, planning.postIt.epaisseur);
-  melanger(postIts).forEach(({ objet }, rang) => {
+  const premierPaquet = postIts.filter((postIt) => postIt.rangPaquet === 0);
+  const places = positionsReserve(premierPaquet.length, planning.reserve, planning.table.hauteur, planning.postIt.epaisseur);
+  melanger(premierPaquet).forEach(({ objet }, rang) => {
     objet.definirOrigine(new Vector3(places[rang].x, places[rang].y, places[rang].z));
     objet.renvoyer(tempsCourant);
   });
+  for (const { objet } of postIts.filter((postIt) => postIt.rangPaquet > 0)) {
+    objet.objet3D.visible = false;
+    objet.objet3D.position.copy(objet.positionOrigine);
+    objet.objet3D.quaternion.copy(objet.orientationOrigine);
+  }
   indice.nouvelleEtape(tempsCourant);
   afficherConsigne();
   afficherBoutons();
 }
 
 /**
+ * Fait arriver un paquet dans la réserve : ses post-it apparaissent un peu
+ * au-dessus de leur place et y descendent doucement ; ils deviennent
+ * saisissables à leur arrivée (boucle de rendu).
+ *
+ * @param {number} rangPaquet - Paquet qui arrive.
+ */
+function amenerPaquet(rangPaquet) {
+  for (const { objet } of postIts.filter((postIt) => postIt.rangPaquet === rangPaquet)) {
+    objet.objet3D.position.copy(objet.positionOrigine);
+    objet.objet3D.position.y += HAUTEUR_ARRIVEE;
+    objet.objet3D.quaternion.copy(objet.orientationOrigine);
+    objet.objet3D.visible = true;
+    objet.renvoyer(tempsCourant);
+  }
+}
+
+/**
  * Un post-it vient d'être lâché : sur sa case, il s'y colle ; ailleurs, il
- * retourne doucement dans la réserve (sans son d'erreur).
+ * retourne doucement dans la réserve (sans son d'erreur). Le dernier post-it
+ * d'un paquet fait arriver le suivant.
  *
  * @param {ObjetDeplacable} objet - Post-it lâché.
  */
 function surPostItLache(objet) {
   const centre = new Box3().setFromObject(objet.objet3D).getCenter(new Vector3());
   const caseVisee = caseLaPlusProche(centre, pupitre.cases, planning.partie.distanceAccrochage);
+  const paquetAvant = partie.rangPaquet;
   if (caseVisee === null || !partie.poser(objet.identifiant, caseVisee.indiceJour, caseVisee.indiceCreneau)) {
     objet.renvoyer(tempsCourant);
     return;
@@ -346,6 +385,9 @@ function surPostItLache(objet) {
   } else {
     indice.nouvelleEtape(tempsCourant);
     sons.jouerAccrochage();
+    if (partie.rangPaquet !== paquetAvant) {
+      amenerPaquet(partie.rangPaquet);
+    }
   }
   afficherConsigne();
   afficherBoutons();

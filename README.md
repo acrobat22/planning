@@ -37,6 +37,9 @@ Deux exercices, au choix sur la page d'accueil :
   à chaque partie, en respectant les heures possibles de chaque activité
   (le repas à 12 h ou 20 h, la sieste à 15 h…), une activité au plus une fois
   par jour. Le choix n'apparaît que s'il existe une semaine personnelle.
+- **Réserve par paquets** : 7 post-it au plus tiennent devant le tableau.
+  Quand ils sont tous posés, les suivants descendent doucement sur la table
+  (planning découpé dans l'ordre : jour par jour, puis par heure).
 
 ## État d'avancement
 
@@ -92,7 +95,8 @@ La vraie semaine de la personne, dans [donnees/ma-semaine.json](donnees/ma-semai
   `activites.json` avec une des icônes existantes).
 - `heure` : 8, 12, 15 ou 20 ; une seule activité par case (jour et heure) ;
   une même activité peut revenir plusieurs fois.
-- De 1 à 7 lignes : c'est le nombre de post-it qui tiennent devant le tableau.
+- Autant de lignes que voulu, jusqu'à remplir les 28 cases : au-delà de 7,
+  les post-it arrivent dans la réserve par paquets de 7.
 - Les heures possibles ne s'appliquent pas ici : c'est la vraie semaine qui compte.
 - Sans ce fichier, seul le hasard est proposé. Une erreur d'écriture est
   expliquée sur la page d'accueil.
@@ -120,7 +124,7 @@ src/
   jeu/activites.js         Logique pure : validation du fichier des activités, contraste
   jeu/tirage.js            Logique pure : journée et semaine au hasard (heures possibles), nombre maximal, mélange
   jeu/semaine.js           Logique pure : validation de « Ma semaine »
-  jeu/partie.js            Logique pure : niveaux, phases, cases remplies, consigne attendue
+  jeu/partie.js            Logique pure : niveaux, phases, cases remplies, paquets de la réserve, consigne attendue
   jeu/indice.js            Logique pure : quand montrer la bonne case
   jeu/disposition.js       Logique pure : grille du tableau, réserve, case visée (portée et hauteur testées)
   jeu/dessins.js           Icônes des activités, texte ajusté, découpe sur deux lignes (canevas 2D)

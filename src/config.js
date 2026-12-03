@@ -242,7 +242,7 @@ export const CONFIG = Object.freeze({
     reserve: Object.freeze({
       z: -0.215,
       pas: 0.11,
-      /** Nombre maximal de post-it (au-delà, la rangée touche les boutons). */
+      /** Post-it à la fois dans la réserve : taille d'un paquet (au-delà, la rangée touche les boutons). */
       maximum: 7,
     }),
 

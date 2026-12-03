@@ -7,6 +7,10 @@
  * Une même activité peut revenir plusieurs fois dans la semaine (le repas
  * lundi et mardi) : on suit donc les cases remplies, et un post-it « Repas »
  * va dans n'importe quelle case « Repas » encore vide.
+ *
+ * Réserve par paquets : seuls `taillePaquet` post-it tiennent devant le
+ * tableau. Le planning est découpé dans l'ordre (jour par jour, puis par
+ * heure) ; quand tous les post-it d'un paquet sont posés, le suivant arrive.
  * - Niveau « retenir » (mémoire) : le planning complet est d'abord montré
  *   (phase de mémorisation, aussi longue que voulu), puis les post-it
  *   reviennent dans la réserve et on les replace de mémoire.
@@ -33,13 +37,16 @@ export const PHASES = Object.freeze({
 export class Partie {
   /** @type {Set<number>} Rangs (dans `affectations`) des cases déjà remplies. */
   #remplies = new Set();
+  /** @type {string[]} Activités des post-it du paquet courant déjà posés. */
+  #posesDuPaquet = [];
 
   /**
    * @param {string} niveau - L'un de `NIVEAUX`.
    * @param {readonly Required<import('./tirage.js').Affectation>[]} affectations - Planning à reconstituer (jour par jour, ordre des heures).
+   * @param {number} [taillePaquet=Infinity] - Nombre de post-it tenant à la fois dans la réserve.
    * @throws {RangeError} Si le niveau est inconnu ou le planning vide.
    */
-  constructor(niveau, affectations) {
+  constructor(niveau, affectations, taillePaquet = Infinity) {
     if (!Object.values(NIVEAUX).includes(niveau)) {
       throw new RangeError(`Niveau inconnu : « ${niveau} ».`);
     }
@@ -48,6 +55,9 @@ export class Partie {
     }
     this.niveau = niveau;
     this.affectations = affectations;
+    this.taillePaquet = taillePaquet;
+    /** Rang du paquet dans la réserve (0 = premier). */
+    this.rangPaquet = 0;
     /** Phase en cours : la mémorisation n'existe qu'au niveau « retenir ». */
     this.phase = niveau === NIVEAUX.retenir ? PHASES.memorisation : PHASES.placement;
   }
@@ -68,7 +78,7 @@ export class Partie {
    * @returns {boolean} `true` si cette case attend cette activité et est encore vide (le post-it y reste).
    */
   poser(idActivite, indiceJour, indiceCreneau) {
-    if (this.phase !== PHASES.placement) {
+    if (this.phase !== PHASES.placement || !this.#resteDuPaquet().includes(idActivite)) {
       return false;
     }
     const rang = this.affectations.findIndex((element, indice) => !this.#remplies.has(indice)
@@ -79,10 +89,43 @@ export class Partie {
       return false;
     }
     this.#remplies.add(rang);
+    this.#posesDuPaquet.push(idActivite);
     if (this.#remplies.size === this.affectations.length) {
       this.phase = PHASES.terminee;
+    } else if (this.#posesDuPaquet.length === this.paquet(this.rangPaquet).length) {
+      // Paquet terminé : le suivant arrive dans la réserve.
+      this.rangPaquet++;
+      this.#posesDuPaquet = [];
     }
     return true;
+  }
+
+  /**
+   * Affectations d'un paquet (ses post-it sont ensemble dans la réserve).
+   *
+   * @param {number} rang - Rang du paquet.
+   * @returns {Required<import('./tirage.js').Affectation>[]}
+   */
+  paquet(rang) {
+    return this.affectations.slice(rang * this.taillePaquet, (rang + 1) * this.taillePaquet);
+  }
+
+  /** @returns {number} Nombre de paquets. */
+  get nombrePaquets() {
+    return Math.ceil(this.affectations.length / this.taillePaquet);
+  }
+
+  /**
+   * Activités des post-it du paquet courant pas encore posés (avec répétitions).
+   *
+   * @returns {string[]}
+   */
+  #resteDuPaquet() {
+    const reste = this.paquet(this.rangPaquet).map((element) => element.activite.id);
+    for (const idPose of this.#posesDuPaquet) {
+      reste.splice(reste.indexOf(idPose), 1);
+    }
+    return reste;
   }
 
   /** @returns {number[]} Jours (colonnes) du planning à reconstituer, sans doublon, dans l'ordre. */
@@ -91,8 +134,9 @@ export class Partie {
   }
 
   /**
-   * Prochaine case à remplir, jour par jour dans l'ordre des heures : c'est la
-   * consigne du niveau « placer », et la case montrée par l'indice.
+   * Prochaine case à remplir, jour par jour dans l'ordre des heures, parmi
+   * celles dont un post-it est dans la réserve : c'est la consigne du niveau
+   * « placer », et la case montrée par l'indice.
    *
    * @returns {import('./tirage.js').Affectation | null} `null` hors placement.
    */
@@ -100,7 +144,9 @@ export class Partie {
     if (this.phase !== PHASES.placement) {
       return null;
     }
-    return this.affectations.find((_element, indice) => !this.#remplies.has(indice)) ?? null;
+    const reste = this.#resteDuPaquet();
+    return this.affectations.find((element, indice) =>
+      !this.#remplies.has(indice) && reste.includes(element.activite.id)) ?? null;
   }
 
   /** @returns {boolean} `true` quand tous les post-it sont posés. */

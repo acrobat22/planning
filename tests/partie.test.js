@@ -82,3 +82,52 @@ test('après une réussite, l’étape suivante, sans dépasser la dernière', (
   assert.equal(nombreSuivant(3, 4), 4);
   assert.equal(nombreSuivant(4, 4), 4);
 });
+
+/** Cinq post-it, réserve de deux : paquets [repas, lecture], [repas, sieste], [tasse]. */
+const SEMAINE_CHARGEE = [
+  ...PLANNING,
+  { activite: { id: 'tasse' }, indiceJour: 3, indiceCreneau: 0 },
+];
+
+test('le planning est découpé en paquets, dans l’ordre', () => {
+  const partie = new Partie(NIVEAUX.placer, SEMAINE_CHARGEE, 2);
+  assert.equal(partie.nombrePaquets, 3);
+  assert.deepEqual(partie.paquet(1), [PLANNING[2], PLANNING[3]]);
+  assert.deepEqual(partie.paquet(2), [SEMAINE_CHARGEE[4]]);
+});
+
+test('le paquet suivant arrive quand tous les post-it du paquet sont posés', () => {
+  const partie = new Partie(NIVEAUX.placer, SEMAINE_CHARGEE, 2);
+  // La sieste est dans le paquet suivant : son post-it n'est pas encore dans la réserve.
+  assert.equal(partie.poser('sieste', 2, 2), false);
+  partie.poser('repas', 1, 1);
+  assert.equal(partie.rangPaquet, 0);
+  partie.poser('lecture', 1, 2);
+  assert.equal(partie.rangPaquet, 1);
+  assert.equal(partie.poser('sieste', 2, 2), true);
+});
+
+test('un repas du premier paquet peut remplir une case « Repas » d’un autre jour', () => {
+  const partie = new Partie(NIVEAUX.placer, SEMAINE_CHARGEE, 2);
+  assert.equal(partie.poser('repas', 2, 1), true);
+  partie.poser('lecture', 1, 2);
+  // Le repas du second paquet remplit la case restante.
+  assert.equal(partie.poser('repas', 1, 1), true);
+});
+
+test('la consigne ne montre que des cases dont le post-it est dans la réserve', () => {
+  const partie = new Partie(NIVEAUX.placer, SEMAINE_CHARGEE, 2);
+  partie.poser('repas', 2, 1);
+  // Le repas du lundi n'a plus de post-it dans ce paquet : on demande la lecture.
+  assert.deepEqual(partie.affectationAttendue, PLANNING[1]);
+  partie.poser('lecture', 1, 2);
+  assert.deepEqual(partie.affectationAttendue, PLANNING[0]);
+});
+
+test('le dernier post-it posé termine la partie, même au milieu des paquets', () => {
+  const partie = new Partie(NIVEAUX.placer, SEMAINE_CHARGEE, 2);
+  for (const { activite, indiceJour, indiceCreneau } of SEMAINE_CHARGEE) {
+    assert.equal(partie.poser(activite.id, indiceJour, indiceCreneau), true);
+  }
+  assert.equal(partie.estTerminee, true);
+});

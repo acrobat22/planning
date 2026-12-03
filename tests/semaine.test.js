@@ -11,12 +11,11 @@ import { validerActivites } from '../src/jeu/activites.js';
 import { CONFIG } from '../src/config.js';
 
 const { creneaux: CRENEAUX, jours: JOURS } = CONFIG.planning;
-const MAXIMUM = CONFIG.planning.reserve.maximum;
 const lire = (nom) => JSON.parse(readFileSync(new URL(`../donnees/${nom}`, import.meta.url), 'utf8'));
 const ACTIVITES = validerActivites(lire('activites.json'), CRENEAUX);
 
 /** Raccourci : valide une semaine avec les réglages du jeu. */
-const valider = (donnees) => validerSemaine(donnees, ACTIVITES, CRENEAUX, JOURS, MAXIMUM);
+const valider = (donnees) => validerSemaine(donnees, ACTIVITES, CRENEAUX, JOURS);
 
 test('la semaine livrée en exemple est valide et rangée jour par jour, puis par heure', () => {
   const semaine = valider(lire('ma-semaine.json'));
@@ -55,10 +54,12 @@ test('chaque erreur désigne la ligne fautive', () => {
   assert.throws(() => valider([lundi, { ...lundi, activite: 'lecture' }]), /déjà une activité lundi à 12 h/);
 });
 
-test('une semaine vide, trop longue pour la réserve ou mal formée est refusée', () => {
-  assert.throws(() => valider([]), /de 1 à 7/);
+test('une semaine vide ou mal formée est refusée', () => {
+  assert.throws(() => valider([]), /au moins une activité/);
   assert.throws(() => valider({}), /liste/);
-  const tropLongue = JOURS.concat(JOURS[0]).map((jour, indice) =>
-    ({ jour: jour.id, heure: CRENEAUX[indice % CRENEAUX.length], activite: 'repas' }));
-  assert.throws(() => valider(tropLongue), /de 1 à 7/);
+});
+
+test('une semaine pleine (une activité dans chaque case) est acceptée', () => {
+  const pleine = JOURS.flatMap((jour) => CRENEAUX.map((heure) => ({ jour: jour.id, heure, activite: 'repas' })));
+  assert.equal(valider(pleine).length, JOURS.length * CRENEAUX.length);
 });
