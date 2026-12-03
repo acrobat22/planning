@@ -1,0 +1,44 @@
+# Fichiers système macOS
+.DS_Store
+
+# Journaux de débogage (voir CLAUDE.md)
+debug.log
+erreurs.log
+
+# Archives d’inspiration et packs de modèles téléchargés (non versionnés)
+*.zip
+
+# Images d’inspiration (droits d’auteur de tiers : ne jamais publier)
+imagesExemples/
+
+# Clés de signature de l'APK (Bubblewrap) : secrètes, ne JAMAIS publier.
+*.keystore
+*.jks
+*.p12
+*.pem
+keystore.properties
+
+# Projet APK et fichiers produits par Bubblewrap (à garder hors du dépôt).
+*.apk
+*.aab
+*.idsig
+twa-manifest.json
+apk/
+
+# Outils et éditeurs
+node_modules/
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+
+# Variables d'environnement locales
+.env
+.env.*
+
+# Notes de travail personnelles (gardées en local, hors du dépôt public).
+# À décider AVANT le premier commit : un fichier suivi puis ignoré peut être
+# écrasé par un `git checkout` d'une ancienne branche.
+CLAUDE.md
+CONTEXTE.md
+CHANGELOG.md

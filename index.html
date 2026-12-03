@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mon planning</title>
+  <meta name="description" content="Jeu de mémoire en réalité virtuelle : placer ses activités sur un planning de la journée, pour le casque Meta Quest.">
+  <link rel="stylesheet" href="./styles/accueil.css">
+
+  <!-- Application web installable (manifeste, icône, couleur de la barre). -->
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="./ressources/icones/icone-192.png">
+  <link rel="apple-touch-icon" href="./ressources/icones/icone-192.png">
+  <meta name="theme-color" content="#111418">
+
+  <!-- Three.js est copié dans le projet (vendor/) : aucune compilation, aucun CDN. -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/build/three.module.js",
+        "three/addons/": "./vendor/three/examples/jsm/"
+      }
+    }
+  </script>
+  <script type="module" src="./src/main.js"></script>
+</head>
+<body>
+  <!-- Aperçu 3D en arrière-plan (le canevas est inséré par src/coeur/scene.js). -->
+  <div id="scene" class="scene"></div>
+
+  <main class="panneau" aria-labelledby="titre">
+    <h1 id="titre">Mon planning</h1>
+    <p id="description">
+      Assis confortablement devant la table, déplacez les blocs avec vos mains.
+      Prenez tout votre temps : il n’y a ni chrono ni erreur possible.
+    </p>
+
+    <h2 id="titre-comment-jouer">Comment jouer</h2>
+    <ol class="comment-jouer" aria-labelledby="titre-comment-jouer">
+      <li>Pincez un bloc avec le pouce et l’index pour le prendre.</li>
+      <li>Lâchez-le sur la table : il s’y pose doucement. Lâché ailleurs, il retourne à sa place.</li>
+      <li>Pincez « Accueil » sur la table pour revenir ici.</li>
+    </ol>
+
+    <button id="bouton-vr" class="bouton-vr" type="button"
+            aria-describedby="description message-statut" disabled aria-busy="true">
+      Vérification du casque…
+    </button>
+
+    <p id="message-statut" class="message-statut" role="status" aria-live="polite"></p>
+
+    <div class="option">
+      <input id="case-sons" type="checkbox" checked aria-describedby="description-sons">
+      <label for="case-sons">Sons doux</label>
+      <button id="bouton-ecouter" class="bouton-petit" type="button" aria-describedby="description-sons">
+        Écouter
+      </button>
+    </div>
+    <p id="description-sons" class="note">
+      Un léger son accompagne la prise et la pose des blocs. Aucune voix.
+      « Écouter » permet de régler le volume avant de mettre le casque.
+    </p>
+
+    <button id="bouton-souris" class="bouton-secondaire" type="button" aria-describedby="description-souris">
+      Essayer sans casque
+    </button>
+    <p id="description-souris" class="note">
+      Sur ordinateur, la souris remplace la main : cliquez et glissez pour déplacer un bloc.
+    </p>
+
+    <noscript>
+      <p class="message-statut">Ce jeu a besoin de JavaScript pour fonctionner.</p>
+    </noscript>
+  </main>
+
+  <!-- Barre d'aide du mode souris (affichée à la place de l'accueil). -->
+  <section id="barre-aide" class="barre-aide" aria-label="Aide du mode souris" hidden>
+    <p>
+      Cliquez sur un bloc et glissez-le sur la table, puis relâchez.
+    </p>
+    <button id="bouton-retour" class="bouton-secondaire" type="button">
+      Revenir à l’accueil (Échap)
+    </button>
+  </section>
+</body>
+</html>
