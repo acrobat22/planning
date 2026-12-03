@@ -1,0 +1,7 @@
+[
+  { "activite": "petit-dejeuner", "heure": 8 },
+  { "activite": "repas", "heure": 12 },
+  { "activite": "sieste", "heure": 15 },
+  { "activite": "telephone", "heure": 18 },
+  { "activite": "medicaments", "heure": 20 }
+]

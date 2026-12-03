@@ -32,7 +32,7 @@
     <h1 id="titre">Mon planning</h1>
     <p id="description">
       Assis confortablement, placez vos activités sur le planning de la
-      journée, comme des post-it : le repas à midi, la lecture l’après-midi…
+      journée, comme des post-it : le petit déjeuner à 8 heures, le repas à midi…
       Prenez tout votre temps : il n’y a ni chrono ni erreur possible.
     </p>
 
@@ -51,6 +51,24 @@
         </label>
       </div>
     </fieldset>
+
+    <!-- Affiché seulement s'il existe une journée personnelle (donnees/ma-journee.json). -->
+    <fieldset id="choix-journee" class="choix-modele" hidden>
+      <legend>Quelle journée ?</legend>
+      <div class="liste-modeles">
+        <label class="carte-modele">
+          <input type="radio" name="journee" value="personnelle" class="visuellement-cache" checked>
+          <span class="carte-modele-nom">Ma journée</span>
+          <span class="carte-modele-pieces">Ma vraie journée, toujours la même.</span>
+        </label>
+        <label class="carte-modele">
+          <input type="radio" name="journee" value="hasard" class="visuellement-cache">
+          <span class="carte-modele-nom">Au hasard</span>
+          <span class="carte-modele-pieces">Une nouvelle journée à chaque fois.</span>
+        </label>
+      </div>
+    </fieldset>
+    <p id="message-journee" class="message-statut" role="status" aria-live="polite"></p>
 
     <h2 id="titre-comment-jouer">Comment jouer</h2>
     <ol class="comment-jouer" aria-labelledby="titre-comment-jouer">

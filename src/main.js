@@ -12,6 +12,8 @@
  * Un post-it posé sur la mauvaise case retourne doucement dans la réserve ;
  * « Un indice » (ou 30 secondes sans réussite) montre la bonne case.
  * Chaque partie réussie ajoute un post-it, jusqu'à remplir les cinq cases.
+ * « Ma journée » propose à la place la vraie journée de la personne (fichier
+ * `donnees/ma-journee.json`), toujours la même.
  */
 
 import { Box3, Vector3 } from 'three';
@@ -34,12 +36,13 @@ import { Sons } from './interface/sons.js';
 import { validerActivites } from './jeu/activites.js';
 import { creneauLePlusProche, positionsReserve } from './jeu/disposition.js';
 import { Indice } from './jeu/indice.js';
+import { validerJournee } from './jeu/journee.js';
 import { PanneauConsigne } from './jeu/panneau.js';
 import { NIVEAUX, PHASES, Partie, nombreSuivant } from './jeu/partie.js';
 import { creerPostIt, libererPostIt } from './jeu/postIt.js';
 import { Pupitre } from './jeu/pupitre.js';
 import { construireTable } from './jeu/table.js';
-import { melanger, tirerPlanning } from './jeu/tirage.js';
+import { melanger, nombreMaximal, tirerPlanning } from './jeu/tirage.js';
 
 // ───────────────────────────── Socle ─────────────────────────────
 
@@ -145,7 +148,29 @@ async function chargerActivites() {
   if (!reponse.ok) {
     throw new Error(`fichier ${planning.fichierActivites} introuvable (${reponse.status})`);
   }
-  return validerActivites(await reponse.json(), planning.creneaux.length);
+  return validerActivites(await reponse.json(), planning.creneaux);
+}
+
+/**
+ * Lit « Ma journée », si le fichier existe. Une erreur d'écriture est
+ * expliquée sur l'accueil ; le hasard reste alors seul proposé.
+ *
+ * @returns {Promise<readonly import('./jeu/tirage.js').Affectation[] | null>}
+ */
+async function chargerJournee() {
+  const zoneMessageJournee = document.getElementById('message-journee');
+  try {
+    const reponse = await fetch(planning.fichierJournee);
+    if (!reponse.ok) {
+      // Pas de journée personnelle : rien d'anormal.
+      return null;
+    }
+    return validerJournee(await reponse.json(), activites, planning.creneaux);
+  } catch (erreur) {
+    console.error('[main] « Ma journée » non chargée :', erreur);
+    zoneMessageJournee.textContent = `« Ma journée » n’a pas pu être lue : ${erreur.message}`;
+    return null;
+  }
 }
 
 let activites;
@@ -155,6 +180,20 @@ try {
   console.error('[main] Activités non chargées :', erreur);
   zoneMessage.textContent = `Les activités n’ont pas pu être chargées : ${erreur.message}`;
   throw erreur;
+}
+const journeePersonnelle = await chargerJournee();
+
+/** Nombre maximal de post-it d'une journée tirée au hasard (heures possibles respectées). */
+const nombreMaximalPostIt = nombreMaximal(activites, planning.creneaux);
+
+// Choix de la journée sur l'accueil : seulement s'il y a une journée personnelle.
+const choixJournee = document.getElementById('choix-journee');
+choixJournee.hidden = journeePersonnelle === null;
+
+/** @returns {boolean} `true` si « Ma journée » est choisie (et disponible). */
+function estMaJournee() {
+  return journeePersonnelle !== null
+    && choixJournee.querySelector('input[name="journee"]:checked')?.value === 'personnelle';
 }
 
 scene.add(construireTable(planning.table));
@@ -178,8 +217,8 @@ function niveauChoisi() {
  * @property {import('./jeu/activites.js').Activite} activite - Son activité.
  */
 
-/** Nombre de post-it de la partie en cours. */
-let nombrePostIt = planning.partie.nombreDepart;
+/** Nombre de post-it d'une journée au hasard (augmente après chaque réussite). */
+let nombrePostIt = Math.min(planning.partie.nombreDepart, nombreMaximalPostIt);
 /** @type {Partie | null} */
 let partie = null;
 /** @type {PostItEnJeu[]} */
@@ -200,7 +239,7 @@ function afficherConsigne() {
   if (partie.phase === PHASES.memorisation) {
     panneau.afficher('Regardez bien votre journée.', 'Pincez « J’ai retenu » quand vous voulez.');
   } else if (partie.estTerminee) {
-    const suite = nombrePostIt < planning.creneaux.length
+    const suite = estMaJournee() ? 'Pincez « Rejouer » pour la refaire.' : nombrePostIt < nombreMaximalPostIt
       ? 'Pincez « Rejouer » : un post-it de plus.'
       : 'Pincez « Rejouer » : une autre journée.';
     panneau.afficher('Bravo ! Votre journée est prête.', suite);
@@ -229,10 +268,12 @@ function retirerPostIts() {
  */
 function preparerPartie() {
   retirerPostIts();
-  const affectations = tirerPlanning(activites, planning.creneaux.length, nombrePostIt);
+  const affectations = estMaJournee()
+    ? journeePersonnelle
+    : tirerPlanning(activites, planning.creneaux, nombrePostIt);
   partie = new Partie(niveauChoisi(), affectations);
 
-  const places = positionsReserve(nombrePostIt, planning.reserve, planning.table.hauteur, planning.postIt.epaisseur);
+  const places = positionsReserve(affectations.length, planning.reserve, planning.table.hauteur, planning.postIt.epaisseur);
   postIts = melanger(affectations).map(({ activite, indiceCreneau }, rang) => {
     const objet3D = creerPostIt(activite, planning.postIt, planning.couleurTexte);
     objet3D.position.set(places[rang].x, places[rang].y, places[rang].z);
@@ -299,15 +340,17 @@ function surPostItLache(objet) {
   afficherBoutons();
 }
 
-/** « Rejouer » : nouvelle journée, avec un post-it de plus. */
+/** « Rejouer » : nouvelle journée au hasard avec un post-it de plus, ou « Ma journée » à refaire. */
 function rejouer() {
-  nombrePostIt = nombreSuivant(nombrePostIt, planning.creneaux.length);
+  if (!estMaJournee()) {
+    nombrePostIt = nombreSuivant(nombrePostIt, nombreMaximalPostIt);
+  }
   preparerPartie();
 }
 
-/** Retour à l'accueil (ou changement de niveau) : on repart du nombre de départ. */
+/** Retour à l'accueil (ou changement d'exercice, de journée) : on repart du nombre de départ. */
 function recommencer() {
-  nombrePostIt = planning.partie.nombreDepart;
+  nombrePostIt = Math.min(planning.partie.nombreDepart, nombreMaximalPostIt);
   preparerPartie();
 }
 
@@ -362,6 +405,7 @@ function revenirAAccueil() {
 
 // Changer de niveau sur l'accueil prépare aussitôt la partie correspondante.
 listeNiveaux.addEventListener('change', () => recommencer());
+choixJournee.addEventListener('change', () => recommencer());
 preparerPartie();
 
 // ─────────────────────── Entrées et session ──────────────────────

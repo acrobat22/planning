@@ -7,7 +7,7 @@ de la journée, dans le navigateur du **Meta Quest 3**, sans installation.
 - Un seul geste : le **pincement** (pouce + index) ; à l'ordinateur, la souris
   remplace la main (« Essayer sans casque »).
 - Le planning est posé sur un **pupitre incliné**, tout est à portée de main
-  en restant assis ; cinq cases : 9 h, 12 h, 15 h, 18 h, 20 h.
+  en restant assis ; cinq cases : 8 h, 12 h, 15 h, 18 h, 20 h.
 - Ni chrono ni échec : un post-it posé sur la mauvaise case retourne
   doucement devant soi, sans son d'erreur.
 
@@ -25,7 +25,11 @@ Deux exercices, au choix sur la page d'accueil :
   post-it posé.
 - Chaque journée réussie ajoute un post-it (3, puis 4, puis 5). « Accueil »
   ramène à la page d'accueil et repart de 3.
-- Le planning (activités et heures) est tiré au hasard à chaque partie.
+- **Quelle journée ?** « Ma journée » reprend la vraie journée de la personne
+  (toujours la même, voir plus bas) ; « Au hasard » tire une nouvelle journée
+  à chaque partie, en respectant les heures possibles de chaque activité
+  (le repas à 12 h ou 20 h, la sieste à 15 h…). Le choix n'apparaît que s'il
+  existe une journée personnelle.
 
 ## État d'avancement
 
@@ -33,6 +37,7 @@ Deux exercices, au choix sur la page d'accueil :
 |---|---|---|
 | 1 | Projet créé à partir du socle | ✅ |
 | 2 | Niveaux « Placer » et « Retenir », indice, journées de plus en plus longues | ✅ à valider en casque |
+| 2 bis | Petit déjeuner (case 8 h), heures possibles par activité, « Ma journée » | ✅ à valider en casque |
 | 3 | Niveau « Se souvenir » (questions sur le planning) | à faire |
 
 ## Modifier les activités
@@ -42,7 +47,7 @@ modifiable sans toucher au code :
 
 ```json
 [
-  { "id": "repas", "texte": "Repas", "couleur": "#ffe27a", "icone": "assiette" }
+  { "id": "repas", "texte": "Repas", "couleur": "#ffe27a", "icone": "assiette", "heures": [12, 20] }
 ]
 ```
 
@@ -50,19 +55,43 @@ modifiable sans toucher au code :
 - `texte` : ce qui est écrit sur le post-it (court : il doit tenir sur une ligne).
 - `couleur` : couleur claire au format `#rrggbb` (le texte noir doit garder un
   contraste d'au moins 7:1 : `node --test` le vérifie).
-- `icone` : `assiette`, `livre`, `arbre`, `pilule`, `telephone` ou `lune`.
+- `icone` : `tasse`, `assiette`, `livre`, `arbre`, `pilule`, `telephone` ou `lune`.
+- `heures` (facultatif) : heures où l'activité peut tomber dans une journée au
+  hasard, parmi 8, 12, 15, 18, 20 (toutes si absent).
 
-Il faut au moins 5 activités (une par case). Un fichier mal écrit est refusé
-avec un message qui désigne l'activité fautive (affiché sur la page d'accueil).
+Un fichier mal écrit est refusé avec un message qui désigne l'activité
+fautive (affiché sur la page d'accueil). Les tests vérifient qu'une journée au
+hasard peut toujours remplir les cinq cases.
+
+## Ma journée (planning personnel)
+
+La vraie journée de la personne, dans [donnees/ma-journee.json](donnees/ma-journee.json) :
+
+```json
+[
+  { "activite": "petit-dejeuner", "heure": 8 },
+  { "activite": "repas", "heure": 12 },
+  { "activite": "sieste", "heure": 15 }
+]
+```
+
+- `activite` : l'`id` d'une activité de `activites.json` (pour une activité
+  propre à la personne, « Kiné » par exemple, l'ajouter d'abord dans
+  `activites.json` avec une des icônes existantes).
+- `heure` : 8, 12, 15, 18 ou 20 ; une seule activité par heure ; de 1 à 5 lignes.
+- Les heures possibles ne s'appliquent pas ici : c'est la vraie journée qui compte.
+- Sans ce fichier, seul le hasard est proposé. Une erreur d'écriture est
+  expliquée sur la page d'accueil.
 
 ## Structure
 
 ```
-index.html                 Page d'accueil : choix de l'exercice, bouton VR, sons doux, « Essayer sans casque »
+index.html                 Page d'accueil : choix de l'exercice et de la journée, bouton VR, sons doux, « Essayer sans casque »
 styles/accueil.css         Styles de la page (contraste ≥ 7:1)
 manifest.webmanifest       Application web installable (nom, icônes, couleurs)
 serveur.py                 Serveur local sans cache
-donnees/activites.json     Activités des post-it (texte, couleur, icône)
+donnees/activites.json     Activités des post-it (texte, couleur, icône, heures possibles)
+donnees/ma-journee.json    Journée personnelle (facultative)
 vendor/three/              Three.js 0.186.1 (copie locale, licence MIT)
 vendor/webxr-input-profiles/  Modèles 3D des mains (licence MIT)
 ressources/environnements/ Pièce photographiée « Lebombo » (photo + HDR, Poly Haven, CC0)
@@ -75,7 +104,8 @@ src/
   interface/               Boutons 3D, icônes, sons, mode sans casque (socle)
   objets/                  Saisie, objet déplaçable, mouvements, chargement glTF (socle)
   jeu/activites.js         Logique pure : validation du fichier des activités, contraste
-  jeu/tirage.js            Logique pure : planning tiré au hasard, mélange de la réserve
+  jeu/tirage.js            Logique pure : planning au hasard (heures possibles), nombre maximal, mélange
+  jeu/journee.js           Logique pure : validation de « Ma journée »
   jeu/partie.js            Logique pure : niveaux, phases, post-it posés, consigne attendue
   jeu/indice.js            Logique pure : quand montrer la bonne case
   jeu/disposition.js       Logique pure : pupitre, cases, réserve, case visée (portée testée)

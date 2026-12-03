@@ -73,6 +73,37 @@ function preparerTrait(contexte, couleur, taille) {
  * @type {Readonly<Record<string, (contexte: CanvasRenderingContext2D, centreX: number, centreY: number, taille: number, couleur: string) => void>>}
  */
 export const DESSINS_ICONES = Object.freeze({
+  /** Tasse fumante (petit déjeuner) sur sa soucoupe. */
+  tasse(contexte, centreX, centreY, taille, couleur) {
+    preparerTrait(contexte, couleur, taille);
+    // Corps de la tasse, plein.
+    const haut = centreY - taille * 0.05;
+    const demiLargeur = taille * 0.24;
+    contexte.beginPath();
+    contexte.moveTo(centreX - demiLargeur, haut);
+    contexte.lineTo(centreX + demiLargeur, haut);
+    contexte.quadraticCurveTo(centreX + demiLargeur, centreY + taille * 0.3, centreX, centreY + taille * 0.3);
+    contexte.quadraticCurveTo(centreX - demiLargeur, centreY + taille * 0.3, centreX - demiLargeur, haut);
+    contexte.fill();
+    // Anse, à droite.
+    contexte.beginPath();
+    contexte.arc(centreX + demiLargeur + taille * 0.04, centreY + taille * 0.07, taille * 0.09, -Math.PI / 2, Math.PI / 2);
+    contexte.stroke();
+    // Soucoupe.
+    contexte.beginPath();
+    contexte.moveTo(centreX - taille * 0.38, centreY + taille * 0.38);
+    contexte.lineTo(centreX + taille * 0.38, centreY + taille * 0.38);
+    contexte.stroke();
+    // Deux volutes de vapeur.
+    for (const decalage of [-0.08, 0.08]) {
+      const x = centreX + taille * decalage;
+      contexte.beginPath();
+      contexte.moveTo(x, haut - taille * 0.06);
+      contexte.bezierCurveTo(x - taille * 0.06, haut - taille * 0.14, x + taille * 0.06, haut - taille * 0.2, x, haut - taille * 0.3);
+      contexte.stroke();
+    }
+  },
+
   /** Assiette vue de dessus, entre une fourchette et un couteau. */
   assiette(contexte, centreX, centreY, taille, couleur) {
     preparerTrait(contexte, couleur, taille);

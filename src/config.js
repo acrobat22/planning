@@ -171,9 +171,11 @@ export const CONFIG = Object.freeze({
    */
   planning: Object.freeze({
     /** Heures des cases du planning, de gauche à droite. */
-    creneaux: Object.freeze([9, 12, 15, 18, 20]),
+    creneaux: Object.freeze([8, 12, 15, 18, 20]),
     /** Fichier des activités (modifiable sans toucher au code). */
     fichierActivites: './donnees/activites.json',
+    /** Journée personnelle fixe (« Ma journée ») ; facultative : sans elle, seul le hasard est proposé. */
+    fichierJournee: './donnees/ma-journee.json',
     /** Couleur du texte des post-it et des étiquettes (contraste ≥ 7:1 vérifié par les tests). */
     couleurTexte: '#1a1a1a',
 
