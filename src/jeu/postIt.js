@@ -8,10 +8,14 @@
 
 import * as THREE from 'three';
 
-import { DESSINS_ICONES, ecrireTexteAjuste } from './dessins.js';
+import { DESSINS_ICONES, couperEnDeuxLignes, ecrireTexteAjuste, police } from './dessins.js';
 
 /** Côté du canevas de la face écrite, en pixels. */
 const TAILLE_CANEVAS = 512;
+
+/** Taille du texte sur une ligne, et taille en dessous de laquelle on passe à deux lignes (fractions du côté). */
+const TAILLE_TEXTE = 0.24;
+const TAILLE_TEXTE_MINIMALE = 0.2;
 
 /**
  * Dessine la face écrite d'un post-it.
@@ -32,14 +36,38 @@ function dessinerFace(activite, couleurTexte) {
   contexte.fillStyle = 'rgba(0, 0, 0, 0.06)';
   contexte.fillRect(0, 0, TAILLE_CANEVAS, TAILLE_CANEVAS * 0.16);
 
-  DESSINS_ICONES[activite.icone](contexte, TAILLE_CANEVAS / 2, TAILLE_CANEVAS * 0.38, TAILLE_CANEVAS * 0.34, couleurTexte);
-  ecrireTexteAjuste(contexte, activite.texte, {
-    x: TAILLE_CANEVAS / 2,
-    y: TAILLE_CANEVAS * 0.77,
-    largeurMaximale: TAILLE_CANEVAS * 0.94,
-    tailleMaximale: TAILLE_CANEVAS * 0.24,
-    couleur: couleurTexte,
-  });
+  const largeurMaximale = TAILLE_CANEVAS * 0.94;
+  // Sur une ligne, le texte serait-il assez gros ? Sinon (« Petit déjeuner »), deux lignes.
+  contexte.font = police(TAILLE_CANEVAS * TAILLE_TEXTE);
+  const tailleSurUneLigne = TAILLE_TEXTE * Math.min(1, largeurMaximale / contexte.measureText(activite.texte).width);
+  const lignes = tailleSurUneLigne < TAILLE_TEXTE_MINIMALE ? couperEnDeuxLignes(activite.texte) : null;
+
+  if (lignes === null) {
+    DESSINS_ICONES[activite.icone](contexte, TAILLE_CANEVAS / 2, TAILLE_CANEVAS * 0.38, TAILLE_CANEVAS * 0.34, couleurTexte);
+    ecrireTexteAjuste(contexte, activite.texte, {
+      x: TAILLE_CANEVAS / 2,
+      y: TAILLE_CANEVAS * 0.77,
+      largeurMaximale,
+      tailleMaximale: TAILLE_CANEVAS * TAILLE_TEXTE,
+      couleur: couleurTexte,
+    });
+  } else {
+    // Icône un peu plus petite et plus haute, pour laisser la place aux deux lignes.
+    DESSINS_ICONES[activite.icone](contexte, TAILLE_CANEVAS / 2, TAILLE_CANEVAS * 0.3, TAILLE_CANEVAS * 0.26, couleurTexte);
+    // Même taille pour les deux lignes : la plus petite des deux.
+    contexte.font = police(TAILLE_CANEVAS * TAILLE_TEXTE_MINIMALE);
+    const largeurLaPlusGrande = Math.max(...lignes.map((ligne) => contexte.measureText(ligne).width));
+    const taille = TAILLE_CANEVAS * TAILLE_TEXTE_MINIMALE * Math.min(1, largeurMaximale / largeurLaPlusGrande);
+    lignes.forEach((ligne, rang) => {
+      ecrireTexteAjuste(contexte, ligne, {
+        x: TAILLE_CANEVAS / 2,
+        y: TAILLE_CANEVAS * (rang === 0 ? 0.64 : 0.85),
+        largeurMaximale,
+        tailleMaximale: taille,
+        couleur: couleurTexte,
+      });
+    });
+  }
   return canevas;
 }
 

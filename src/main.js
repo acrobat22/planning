@@ -5,15 +5,17 @@
  * dépendances) : chaque module reçoit ici ce dont il a besoin.
  *
  * « Mon planning » : des post-it (« Repas », « Lecture »…) à placer sur le
- * planning de la journée, posé sur un pupitre incliné.
- * - Niveau « placer » : une consigne à la fois (« Placez « Repas » à 12 heures »).
+ * tableau de la semaine (colonnes : les jours ; lignes : les heures), incliné
+ * devant le joueur.
+ * - Niveau « placer » : une consigne à la fois (« Mardi, 12 heures : placez « Repas ». »).
  * - Niveau « retenir » : le planning complet est montré ; après « J'ai
  *   retenu », les post-it reviennent dans la réserve et on les replace de mémoire.
  * Un post-it posé sur la mauvaise case retourne doucement dans la réserve ;
  * « Un indice » (ou 30 secondes sans réussite) montre la bonne case.
- * Chaque partie réussie ajoute un post-it, jusqu'à remplir les cinq cases.
- * « Ma journée » propose à la place la vraie journée de la personne (fichier
- * `donnees/ma-journee.json`), toujours la même.
+ * Chaque partie réussie passe à l'étape suivante : un jour, puis deux, trois,
+ * enfin toute la semaine (jours mis en valeur sur le tableau).
+ * « Ma semaine » propose à la place la vraie semaine de la personne (fichier
+ * `donnees/ma-semaine.json`), toujours la même.
  */
 
 import { Box3, Vector3 } from 'three';
@@ -34,15 +36,15 @@ import { dessinerLecture, dessinerMaison, dessinerOeil } from './interface/icone
 import { ModeSansCasque } from './interface/modeSansCasque.js';
 import { Sons } from './interface/sons.js';
 import { validerActivites } from './jeu/activites.js';
-import { creneauLePlusProche, positionsReserve } from './jeu/disposition.js';
+import { caseLaPlusProche, positionsReserve } from './jeu/disposition.js';
 import { Indice } from './jeu/indice.js';
-import { validerJournee } from './jeu/journee.js';
 import { PanneauConsigne } from './jeu/panneau.js';
 import { NIVEAUX, PHASES, Partie, nombreSuivant } from './jeu/partie.js';
 import { creerPostIt, libererPostIt } from './jeu/postIt.js';
 import { Pupitre } from './jeu/pupitre.js';
+import { validerSemaine } from './jeu/semaine.js';
 import { construireTable } from './jeu/table.js';
-import { melanger, nombreMaximal, tirerPlanning } from './jeu/tirage.js';
+import { melanger, tirerSemaine } from './jeu/tirage.js';
 
 // ───────────────────────────── Socle ─────────────────────────────
 
@@ -152,23 +154,23 @@ async function chargerActivites() {
 }
 
 /**
- * Lit « Ma journée », si le fichier existe. Une erreur d'écriture est
+ * Lit « Ma semaine », si le fichier existe. Une erreur d'écriture est
  * expliquée sur l'accueil ; le hasard reste alors seul proposé.
  *
- * @returns {Promise<readonly import('./jeu/tirage.js').Affectation[] | null>}
+ * @returns {Promise<readonly Required<import('./jeu/tirage.js').Affectation>[] | null>}
  */
-async function chargerJournee() {
-  const zoneMessageJournee = document.getElementById('message-journee');
+async function chargerSemaine() {
+  const zoneMessageSemaine = document.getElementById('message-semaine');
   try {
-    const reponse = await fetch(planning.fichierJournee);
+    const reponse = await fetch(planning.fichierSemaine);
     if (!reponse.ok) {
-      // Pas de journée personnelle : rien d'anormal.
+      // Pas de semaine personnelle : rien d'anormal.
       return null;
     }
-    return validerJournee(await reponse.json(), activites, planning.creneaux);
+    return validerSemaine(await reponse.json(), activites, planning.creneaux, planning.jours, planning.reserve.maximum);
   } catch (erreur) {
-    console.error('[main] « Ma journée » non chargée :', erreur);
-    zoneMessageJournee.textContent = `« Ma journée » n’a pas pu être lue : ${erreur.message}`;
+    console.error('[main] « Ma semaine » non chargée :', erreur);
+    zoneMessageSemaine.textContent = `« Ma semaine » n’a pas pu être lue : ${erreur.message}`;
     return null;
   }
 }
@@ -181,19 +183,20 @@ try {
   zoneMessage.textContent = `Les activités n’ont pas pu être chargées : ${erreur.message}`;
   throw erreur;
 }
-const journeePersonnelle = await chargerJournee();
+const semainePersonnelle = await chargerSemaine();
 
-/** Nombre maximal de post-it d'une journée tirée au hasard (heures possibles respectées). */
-const nombreMaximalPostIt = nombreMaximal(activites, planning.creneaux);
+/** Étapes au hasard (un jour, deux, trois… la semaine) et rang de la dernière. */
+const { etapes } = planning.partie;
+const derniereEtape = etapes.length - 1;
 
-// Choix de la journée sur l'accueil : seulement s'il y a une journée personnelle.
-const choixJournee = document.getElementById('choix-journee');
-choixJournee.hidden = journeePersonnelle === null;
+// Choix de la semaine sur l'accueil : seulement s'il y a une semaine personnelle.
+const choixSemaine = document.getElementById('choix-semaine');
+choixSemaine.hidden = semainePersonnelle === null;
 
-/** @returns {boolean} `true` si « Ma journée » est choisie (et disponible). */
-function estMaJournee() {
-  return journeePersonnelle !== null
-    && choixJournee.querySelector('input[name="journee"]:checked')?.value === 'personnelle';
+/** @returns {boolean} `true` si « Ma semaine » est choisie (et disponible). */
+function estMaSemaine() {
+  return semainePersonnelle !== null
+    && choixSemaine.querySelector('input[name="semaine"]:checked')?.value === 'personnelle';
 }
 
 scene.add(construireTable(planning.table));
@@ -217,35 +220,38 @@ function niveauChoisi() {
  * @property {import('./jeu/activites.js').Activite} activite - Son activité.
  */
 
-/** Nombre de post-it d'une journée au hasard (augmente après chaque réussite). */
-let nombrePostIt = Math.min(planning.partie.nombreDepart, nombreMaximalPostIt);
+/** Étape d'une semaine au hasard (avance après chaque réussite). */
+let indiceEtape = 0;
 /** @type {Partie | null} */
 let partie = null;
 /** @type {PostItEnJeu[]} */
 let postIts = [];
+/** @type {Set<ObjetDeplacable>} Post-it collés sur leur case (ils ne se reprennent plus). */
+const postItsPoses = new Set();
 
 /**
- * Texte d'une heure dans une consigne (« 12 heures »).
+ * Début d'une consigne : jour et heure (« Mardi, 12 heures »).
  *
- * @param {number} indiceCreneau - Case du planning.
+ * @param {number} indiceJour - Colonne du tableau.
+ * @param {number} indiceCreneau - Ligne du tableau.
  * @returns {string}
  */
-function heureEnToutesLettres(indiceCreneau) {
-  return `${planning.creneaux[indiceCreneau]} heures`;
+function jourEtHeure(indiceJour, indiceCreneau) {
+  return `${planning.jours[indiceJour].nom}, ${planning.creneaux[indiceCreneau]} heures`;
 }
 
 /** Met à jour le panneau des consignes selon l'état de la partie. */
 function afficherConsigne() {
   if (partie.phase === PHASES.memorisation) {
-    panneau.afficher('Regardez bien votre journée.', 'Pincez « J’ai retenu » quand vous voulez.');
+    panneau.afficher('Regardez bien votre semaine.', 'Pincez « J’ai retenu » quand vous voulez.');
   } else if (partie.estTerminee) {
-    const suite = estMaJournee() ? 'Pincez « Rejouer » pour la refaire.' : nombrePostIt < nombreMaximalPostIt
-      ? 'Pincez « Rejouer » : un post-it de plus.'
-      : 'Pincez « Rejouer » : une autre journée.';
-    panneau.afficher('Bravo ! Votre journée est prête.', suite);
+    const suite = estMaSemaine() ? 'Pincez « Rejouer » pour la refaire.' : indiceEtape < derniereEtape
+      ? 'Pincez « Rejouer » pour continuer.'
+      : 'Pincez « Rejouer » : une autre semaine.';
+    panneau.afficher('Bravo ! Votre planning est prêt.', suite);
   } else if (partie.niveau === NIVEAUX.placer) {
-    const { activite, indiceCreneau } = partie.affectationAttendue;
-    panneau.afficher(`Placez « ${activite.texte} » à ${heureEnToutesLettres(indiceCreneau)}.`,
+    const { activite, indiceJour, indiceCreneau } = partie.affectationAttendue;
+    panneau.afficher(`${jourEtHeure(indiceJour, indiceCreneau)} : placez « ${activite.texte} ».`,
       'Besoin d’aide ? Pincez « Un indice ».');
   } else {
     panneau.afficher('Replacez les post-it de mémoire.', 'Besoin d’aide ? Pincez « Un indice ».');
@@ -260,21 +266,24 @@ function retirerPostIts() {
     libererPostIt(objet.objet3D);
   }
   postIts = [];
+  postItsPoses.clear();
 }
 
 /**
  * Prépare une nouvelle partie : planning tiré au hasard, post-it mélangés
- * dans la réserve (ou montrés sur le planning, au niveau « retenir »).
+ * dans la réserve (ou montrés sur le planning, au niveau « retenir »), jours
+ * de la partie mis en valeur sur le tableau.
  */
 function preparerPartie() {
   retirerPostIts();
-  const affectations = estMaJournee()
-    ? journeePersonnelle
-    : tirerPlanning(activites, planning.creneaux, nombrePostIt);
+  const affectations = estMaSemaine()
+    ? semainePersonnelle
+    : tirerSemaine(activites, planning.creneaux, planning.jours.length, etapes[indiceEtape]);
   partie = new Partie(niveauChoisi(), affectations);
+  pupitre.montrerJours(partie.jours);
 
   const places = positionsReserve(affectations.length, planning.reserve, planning.table.hauteur, planning.postIt.epaisseur);
-  postIts = melanger(affectations).map(({ activite, indiceCreneau }, rang) => {
+  postIts = melanger(affectations).map(({ activite, indiceJour, indiceCreneau }, rang) => {
     const objet3D = creerPostIt(activite, planning.postIt, planning.couleurTexte);
     objet3D.position.set(places[rang].x, places[rang].y, places[rang].z);
     scene.add(objet3D);
@@ -282,7 +291,7 @@ function preparerPartie() {
     const objet = new ObjetDeplacable(objet3D, activite.id, scene, CONFIG.saisie);
     if (partie.phase === PHASES.memorisation) {
       // Montré à sa place sur le planning, le temps de le mémoriser.
-      objet3D.position.copy(pupitre.positionPose(indiceCreneau));
+      objet3D.position.copy(pupitre.positionPose(indiceJour, indiceCreneau));
       objet3D.quaternion.copy(pupitre.orientation);
     } else {
       saisie.ajouterObjet(objet);
@@ -323,12 +332,14 @@ function commencerPlacement() {
  */
 function surPostItLache(objet) {
   const centre = new Box3().setFromObject(objet.objet3D).getCenter(new Vector3());
-  const indiceCreneau = creneauLePlusProche(centre, pupitre.centres, planning.partie.distanceAccrochage);
-  if (indiceCreneau === null || !partie.poser(objet.identifiant, indiceCreneau)) {
+  const caseVisee = caseLaPlusProche(centre, pupitre.cases, planning.partie.distanceAccrochage);
+  if (caseVisee === null || !partie.poser(objet.identifiant, caseVisee.indiceJour, caseVisee.indiceCreneau)) {
     objet.renvoyer(tempsCourant);
     return;
   }
-  objet.deplacerVers(pupitre.positionPose(indiceCreneau), tempsCourant, pupitre.orientation);
+  postItsPoses.add(objet);
+  objet.deplacerVers(pupitre.positionPose(caseVisee.indiceJour, caseVisee.indiceCreneau), tempsCourant,
+    pupitre.orientation);
   if (partie.estTerminee) {
     indice.terminer();
     sons.jouerReussite();
@@ -340,17 +351,17 @@ function surPostItLache(objet) {
   afficherBoutons();
 }
 
-/** « Rejouer » : nouvelle journée au hasard avec un post-it de plus, ou « Ma journée » à refaire. */
+/** « Rejouer » : nouvelle semaine au hasard à l'étape suivante, ou « Ma semaine » à refaire. */
 function rejouer() {
-  if (!estMaJournee()) {
-    nombrePostIt = nombreSuivant(nombrePostIt, nombreMaximalPostIt);
+  if (!estMaSemaine()) {
+    indiceEtape = nombreSuivant(indiceEtape, derniereEtape);
   }
   preparerPartie();
 }
 
-/** Retour à l'accueil (ou changement d'exercice, de journée) : on repart du nombre de départ. */
+/** Retour à l'accueil (ou changement d'exercice, de semaine) : on repart de la première étape. */
 function recommencer() {
-  nombrePostIt = Math.min(planning.partie.nombreDepart, nombreMaximalPostIt);
+  indiceEtape = 0;
   preparerPartie();
 }
 
@@ -405,7 +416,7 @@ function revenirAAccueil() {
 
 // Changer de niveau sur l'accueil prépare aussitôt la partie correspondante.
 listeNiveaux.addEventListener('change', () => recommencer());
-choixJournee.addEventListener('change', () => recommencer());
+choixSemaine.addEventListener('change', () => recommencer());
 preparerPartie();
 
 // ─────────────────────── Entrées et session ──────────────────────
@@ -515,14 +526,18 @@ renderer.setAnimationLoop((temps) => {
   }
   for (const { objet } of postIts) {
     // Revenu dans la réserve : le post-it peut de nouveau être pris. Posé sur sa case, il y reste.
-    if (objet.mettreAJour(temps) && partie.phase === PHASES.placement && !partie.estPose(objet.identifiant)) {
+    if (objet.mettreAJour(temps) && partie.phase === PHASES.placement && !postItsPoses.has(objet)) {
       saisie.ajouterObjet(objet);
     }
   }
 
   // Indice : la case du prochain post-it à poser, avec son nom.
   const attendue = indice.estVisible(temps) ? partie.affectationAttendue : null;
-  pupitre.montrerIndice(attendue && { indiceCreneau: attendue.indiceCreneau, texte: attendue.activite.texte });
+  pupitre.montrerIndice(attendue && {
+    indiceJour: attendue.indiceJour,
+    indiceCreneau: attendue.indiceCreneau,
+    texte: attendue.activite.texte,
+  });
 
   renderer.render(scene, camera);
 });

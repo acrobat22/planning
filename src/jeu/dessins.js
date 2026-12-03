@@ -52,6 +52,24 @@ export function ecrireTexteAjuste(contexte, texte, { x, y, largeurMaximale, tail
 }
 
 /**
+ * Coupe un texte en deux lignes, à l'espace le plus proche du milieu (les
+ * deux lignes ont ainsi des longueurs voisines).
+ *
+ * @param {string} texte - Texte à couper.
+ * @returns {[string, string] | null} Les deux lignes, ou `null` si le texte n'a pas d'espace.
+ */
+export function couperEnDeuxLignes(texte) {
+  const milieu = texte.length / 2;
+  let meilleur = -1;
+  for (let indice = texte.indexOf(' '); indice !== -1; indice = texte.indexOf(' ', indice + 1)) {
+    if (meilleur === -1 || Math.abs(indice - milieu) < Math.abs(meilleur - milieu)) {
+      meilleur = indice;
+    }
+  }
+  return meilleur === -1 ? null : [texte.slice(0, meilleur), texte.slice(meilleur + 1)];
+}
+
+/**
  * Prépare le trait et le remplissage d'une icône.
  *
  * @param {CanvasRenderingContext2D} contexte - Contexte de dessin.

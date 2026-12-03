@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mon planning</title>
-  <meta name="description" content="Jeu de mémoire en réalité virtuelle : placer ses activités sur un planning de la journée, pour le casque Meta Quest.">
+  <meta name="description" content="Jeu de mémoire en réalité virtuelle : placer ses activités sur le planning de la semaine, pour le casque Meta Quest.">
   <link rel="stylesheet" href="./styles/accueil.css">
 
   <!-- Application web installable (manifeste, icône, couleur de la barre). -->
@@ -32,7 +32,8 @@
     <h1 id="titre">Mon planning</h1>
     <p id="description">
       Assis confortablement, placez vos activités sur le planning de la
-      journée, comme des post-it : le petit déjeuner à 8 heures, le repas à midi…
+      semaine, comme des post-it : la promenade mardi après-midi, le repas
+      dimanche midi… D’abord un seul jour, puis deux, puis toute la semaine.
       Prenez tout votre temps : il n’y a ni chrono ni erreur possible.
     </p>
 
@@ -47,34 +48,34 @@
         <label class="carte-modele">
           <input type="radio" name="niveau" value="retenir" class="visuellement-cache">
           <span class="carte-modele-nom">Retenir</span>
-          <span class="carte-modele-pieces">Mémoire : regardez la journée, puis replacez-la.</span>
+          <span class="carte-modele-pieces">Mémoire : regardez le planning, puis replacez-le.</span>
         </label>
       </div>
     </fieldset>
 
-    <!-- Affiché seulement s'il existe une journée personnelle (donnees/ma-journee.json). -->
-    <fieldset id="choix-journee" class="choix-modele" hidden>
-      <legend>Quelle journée ?</legend>
+    <!-- Affiché seulement s'il existe une semaine personnelle (donnees/ma-semaine.json). -->
+    <fieldset id="choix-semaine" class="choix-modele" hidden>
+      <legend>Quelle semaine ?</legend>
       <div class="liste-modeles">
         <label class="carte-modele">
-          <input type="radio" name="journee" value="personnelle" class="visuellement-cache" checked>
-          <span class="carte-modele-nom">Ma journée</span>
-          <span class="carte-modele-pieces">Ma vraie journée, toujours la même.</span>
+          <input type="radio" name="semaine" value="personnelle" class="visuellement-cache" checked>
+          <span class="carte-modele-nom">Ma semaine</span>
+          <span class="carte-modele-pieces">Ma vraie semaine, toujours la même.</span>
         </label>
         <label class="carte-modele">
-          <input type="radio" name="journee" value="hasard" class="visuellement-cache">
+          <input type="radio" name="semaine" value="hasard" class="visuellement-cache">
           <span class="carte-modele-nom">Au hasard</span>
-          <span class="carte-modele-pieces">Une nouvelle journée à chaque fois.</span>
+          <span class="carte-modele-pieces">Un nouveau planning à chaque fois.</span>
         </label>
       </div>
     </fieldset>
-    <p id="message-journee" class="message-statut" role="status" aria-live="polite"></p>
+    <p id="message-semaine" class="message-statut" role="status" aria-live="polite"></p>
 
     <h2 id="titre-comment-jouer">Comment jouer</h2>
     <ol class="comment-jouer" aria-labelledby="titre-comment-jouer">
       <li>Lisez la consigne sur le panneau, au-dessus du planning.</li>
       <li>Pincez un post-it avec le pouce et l’index pour le prendre.</li>
-      <li>Posez-le dans la case de la bonne heure : il s’y colle. Sinon, il retourne tout seul devant vous.</li>
+      <li>Posez-le dans la case du bon jour et de la bonne heure : il s’y colle. Sinon, il retourne tout seul devant vous.</li>
       <li>Besoin d’aide ? Pincez « Un indice » : la bonne case s’éclaire.</li>
     </ol>
 

@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { melanger, nombreMaximal, tirerPlanning } from '../src/jeu/tirage.js';
+import { melanger, nombreMaximal, tirerPlanning, tirerSemaine } from '../src/jeu/tirage.js';
 import { validerActivites } from '../src/jeu/activites.js';
 import { CONFIG } from '../src/config.js';
 
@@ -20,6 +20,7 @@ function generateur(graine) {
 }
 
 const CRENEAUX = CONFIG.planning.creneaux;
+const NOMBRE_JOURS = CONFIG.planning.jours.length;
 /** Activités du fichier livré avec le jeu. */
 const ACTIVITES = validerActivites(
   JSON.parse(readFileSync(new URL('../donnees/activites.json', import.meta.url), 'utf8')), CRENEAUX,
@@ -51,8 +52,8 @@ test('chaque activité tirée est à l’une de ses heures possibles, une seule 
 });
 
 test('le planning est rangé dans l’ordre des heures', () => {
-  const cases = tirerPlanning(ACTIVITES, CRENEAUX, 5, generateur(3)).map((element) => element.indiceCreneau);
-  assert.deepEqual(cases, [0, 1, 2, 3, 4]);
+  const cases = tirerPlanning(ACTIVITES, CRENEAUX, CRENEAUX.length, generateur(3)).map((element) => element.indiceCreneau);
+  assert.deepEqual(cases, [...CRENEAUX.keys()]);
 });
 
 test('le hasard varie les plannings', () => {
@@ -72,7 +73,56 @@ test('le maximum tient compte des heures possibles', () => {
 });
 
 test('un nombre impossible de post-it est refusé', () => {
-  assert.throws(() => tirerPlanning(ACTIVITES, CRENEAUX, 6), RangeError);
+  assert.throws(() => tirerPlanning(ACTIVITES, CRENEAUX, CRENEAUX.length + 1), RangeError);
   assert.throws(() => tirerPlanning(ACTIVITES, CRENEAUX, 0), RangeError);
   assert.throws(() => tirerPlanning([{ id: 'a', heures: [15] }, { id: 'b', heures: [15] }], CRENEAUX, 2), RangeError);
+});
+
+test('chaque étape de la semaine est possible avec le fichier livré', () => {
+  for (const etape of CONFIG.planning.partie.etapes) {
+    for (let graine = 1; graine <= 40; graine++) {
+      const semaine = tirerSemaine(ACTIVITES, CRENEAUX, NOMBRE_JOURS, etape, generateur(graine));
+      assert.equal(semaine.length, etape.postIts);
+      // Des jours qui se suivent, chacun avec au moins un post-it.
+      const jours = [...new Set(semaine.map((element) => element.indiceJour))];
+      assert.equal(jours.length, etape.jours);
+      assert.equal(jours.at(-1) - jours[0], etape.jours - 1);
+      assert.ok(jours[0] >= 0 && jours.at(-1) < NOMBRE_JOURS);
+    }
+  }
+});
+
+test('dans une semaine, une case et une activité par jour au plus, aux heures possibles', () => {
+  const etape = { jours: 3, postIts: 7 };
+  for (let graine = 1; graine <= 60; graine++) {
+    const semaine = tirerSemaine(ACTIVITES, CRENEAUX, NOMBRE_JOURS, etape, generateur(graine));
+    const cases = semaine.map(({ indiceJour, indiceCreneau }) => `${indiceJour}/${indiceCreneau}`);
+    assert.equal(new Set(cases).size, semaine.length);
+    const activitesParJour = semaine.map(({ indiceJour, activite }) => `${indiceJour}/${activite.id}`);
+    assert.equal(new Set(activitesParJour).size, semaine.length);
+    for (const { activite, indiceCreneau } of semaine) {
+      assert.ok(activite.heures.includes(CRENEAUX[indiceCreneau]));
+    }
+  }
+});
+
+test('la semaine est rangée jour par jour, puis dans l’ordre des heures', () => {
+  const semaine = tirerSemaine(ACTIVITES, CRENEAUX, NOMBRE_JOURS, { jours: 2, postIts: 6 }, generateur(5));
+  const rangs = semaine.map(({ indiceJour, indiceCreneau }) => indiceJour * 10 + indiceCreneau);
+  assert.deepEqual(rangs, [...rangs].sort((a, b) => a - b));
+});
+
+test('le hasard varie les jours retenus', () => {
+  // Graines espacées : avec des graines qui se suivent, le premier tirage du générateur varie à peine.
+  const premiers = new Set();
+  for (let graine = 1; graine <= 30; graine++) {
+    premiers.add(tirerSemaine(ACTIVITES, CRENEAUX, NOMBRE_JOURS, { jours: 1, postIts: 3 }, generateur(graine * 104729))[0].indiceJour);
+  }
+  assert.ok(premiers.size >= 5);
+});
+
+test('une étape impossible est refusée', () => {
+  assert.throws(() => tirerSemaine(ACTIVITES, CRENEAUX, NOMBRE_JOURS, { jours: 3, postIts: 2 }), RangeError);
+  assert.throws(() => tirerSemaine(ACTIVITES, CRENEAUX, NOMBRE_JOURS, { jours: 8, postIts: 8 }), RangeError);
+  assert.throws(() => tirerSemaine(ACTIVITES, CRENEAUX, NOMBRE_JOURS, { jours: 1, postIts: CRENEAUX.length + 1 }), RangeError);
 });

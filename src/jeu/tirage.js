@@ -1,9 +1,11 @@
 /**
- * @file Tirage au hasard d'un planning (quelles activités, à quelles heures)
- * et mélange de la réserve de post-it.
+ * @file Tirage au hasard d'un planning (quels jours, quelles activités, à
+ * quelles heures) et mélange de la réserve de post-it.
  *
  * Chaque activité n'est placée qu'à l'une de ses heures possibles (le repas à
  * 12 h ou 20 h, la sieste à 15 h…) : les journées tirées restent réalistes.
+ * Une semaine est tirée jour par jour : chaque jour retenu reçoit au moins un
+ * post-it, et une activité au plus une fois par jour.
  *
  * Logique pure, testable avec `node --test`. Le générateur de hasard est
  * injectable pour des tests reproductibles.
@@ -12,7 +14,8 @@
 /**
  * @typedef {object} Affectation
  * @property {import('./activites.js').Activite} activite - Activité du post-it.
- * @property {number} indiceCreneau - Case du planning où elle va (0 = première heure).
+ * @property {number} indiceCreneau - Ligne du planning où elle va (0 = première heure).
+ * @property {number} [indiceJour] - Colonne du planning (0 = lundi) ; absente pour une seule journée.
  */
 
 /**
@@ -139,4 +142,39 @@ export function tirerPlanning(activites, creneaux, nombre, hasard = Math.random)
 
   completer(0);
   return choisies.sort((a, b) => a.indiceCreneau - b.indiceCreneau);
+}
+
+/**
+ * Tire un planning de la semaine : `etape.jours` jours qui se suivent (tirés
+ * au hasard dans la semaine), `etape.postIts` post-it répartis au hasard
+ * entre eux, chaque jour en recevant au moins un. Chaque journée est tirée
+ * avec `tirerPlanning`. Le résultat est rangé jour par jour, puis dans
+ * l'ordre des heures.
+ *
+ * @param {readonly import('./activites.js').Activite[]} activites - Activités possibles.
+ * @param {readonly number[]} creneaux - Heures des lignes du planning.
+ * @param {number} nombreJours - Nombre de jours de la semaine (colonnes).
+ * @param {{ jours: number, postIts: number }} etape - Nombre de jours et de post-it.
+ * @param {() => number} [hasard=Math.random] - Renvoie un nombre dans [0, 1[.
+ * @returns {Required<Affectation>[]}
+ * @throws {RangeError} Si cette étape est impossible avec ces activités.
+ */
+export function tirerSemaine(activites, creneaux, nombreJours, etape, hasard = Math.random) {
+  const maximumParJour = nombreMaximal(activites, creneaux);
+  const { jours, postIts } = etape;
+  if (jours < 1 || jours > nombreJours || postIts < jours || postIts > jours * maximumParJour) {
+    throw new RangeError(`Impossible de placer ${postIts} post-it sur ${jours} jour(s) avec ces activités.`);
+  }
+  const premierJour = Math.floor(hasard() * (nombreJours - jours + 1));
+
+  // Un post-it par jour, puis les autres un à un, chacun sur un jour tiré parmi ceux qui ont encore de la place.
+  const nombreParJour = new Array(jours).fill(1);
+  for (let reste = postIts - jours; reste > 0; reste--) {
+    const joursLibres = [...nombreParJour.keys()].filter((rang) => nombreParJour[rang] < maximumParJour);
+    nombreParJour[joursLibres[Math.floor(hasard() * joursLibres.length)]]++;
+  }
+
+  return nombreParJour.flatMap((nombre, rang) =>
+    tirerPlanning(activites, creneaux, nombre, hasard)
+      .map(({ activite, indiceCreneau }) => ({ activite, indiceCreneau, indiceJour: premierJour + rang })));
 }

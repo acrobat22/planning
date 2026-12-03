@@ -7,10 +7,12 @@ import assert from 'node:assert/strict';
 
 import { NIVEAUX, PHASES, Partie, nombreSuivant } from '../src/jeu/partie.js';
 
+/** Deux jours ; le repas revient le mardi. */
 const PLANNING = [
-  { activite: { id: 'repas' }, indiceCreneau: 1 },
-  { activite: { id: 'lecture' }, indiceCreneau: 2 },
-  { activite: { id: 'sieste' }, indiceCreneau: 4 },
+  { activite: { id: 'repas' }, indiceJour: 1, indiceCreneau: 1 },
+  { activite: { id: 'lecture' }, indiceJour: 1, indiceCreneau: 2 },
+  { activite: { id: 'repas' }, indiceJour: 2, indiceCreneau: 1 },
+  { activite: { id: 'sieste' }, indiceJour: 2, indiceCreneau: 2 },
 ];
 
 test('au niveau « placer », on commence directement à placer', () => {
@@ -22,41 +24,51 @@ test('au niveau « retenir », on commence par regarder : aucun post-it ne se po
   const partie = new Partie(NIVEAUX.retenir, PLANNING);
   assert.equal(partie.phase, PHASES.memorisation);
   assert.equal(partie.affectationAttendue, null);
-  assert.equal(partie.poser('repas', 1), false);
+  assert.equal(partie.poser('repas', 1, 1), false);
   partie.commencerPlacement();
   assert.equal(partie.phase, PHASES.placement);
-  assert.equal(partie.poser('repas', 1), true);
+  assert.equal(partie.poser('repas', 1, 1), true);
 });
 
-test('un post-it sur la bonne case reste ; sur une autre, il est refusé', () => {
+test('un post-it sur la bonne case reste ; à la bonne heure mais le mauvais jour, il est refusé', () => {
   const partie = new Partie(NIVEAUX.placer, PLANNING);
-  assert.equal(partie.poser('lecture', 1), false);
-  assert.equal(partie.estPose('lecture'), false);
-  assert.equal(partie.poser('lecture', 2), true);
-  assert.equal(partie.estPose('lecture'), true);
+  assert.equal(partie.poser('lecture', 1, 1), false);
+  assert.equal(partie.poser('lecture', 2, 2), false);
+  assert.equal(partie.poser('lecture', 1, 2), true);
 });
 
-test('un post-it déjà posé ne se pose pas une seconde fois', () => {
+test('une case remplie ne reçoit pas un second post-it', () => {
   const partie = new Partie(NIVEAUX.placer, PLANNING);
-  partie.poser('repas', 1);
-  assert.equal(partie.poser('repas', 1), false);
+  assert.equal(partie.poser('repas', 1, 1), true);
+  assert.equal(partie.poser('repas', 1, 1), false);
 });
 
-test('la consigne suit l’ordre des heures, en sautant les post-it déjà posés', () => {
+test('deux post-it de la même activité vont chacun dans l’une de ses cases, dans n’importe quel ordre', () => {
   const partie = new Partie(NIVEAUX.placer, PLANNING);
-  assert.equal(partie.affectationAttendue.activite.id, 'repas');
-  partie.poser('lecture', 2);
-  assert.equal(partie.affectationAttendue.activite.id, 'repas');
-  partie.poser('repas', 1);
-  assert.equal(partie.affectationAttendue.activite.id, 'sieste');
+  assert.equal(partie.poser('repas', 2, 1), true);
+  assert.equal(partie.poser('repas', 1, 1), true);
 });
 
-test('la partie se termine quand tous les post-it sont posés', () => {
+test('la consigne suit les jours puis les heures, en sautant les cases déjà remplies', () => {
   const partie = new Partie(NIVEAUX.placer, PLANNING);
-  partie.poser('repas', 1);
-  partie.poser('lecture', 2);
+  assert.deepEqual(partie.affectationAttendue, PLANNING[0]);
+  partie.poser('lecture', 1, 2);
+  assert.deepEqual(partie.affectationAttendue, PLANNING[0]);
+  partie.poser('repas', 1, 1);
+  assert.deepEqual(partie.affectationAttendue, PLANNING[2]);
+});
+
+test('les jours du planning sont donnés sans doublon', () => {
+  assert.deepEqual(new Partie(NIVEAUX.placer, PLANNING).jours, [1, 2]);
+});
+
+test('la partie se termine quand toutes les cases sont remplies', () => {
+  const partie = new Partie(NIVEAUX.placer, PLANNING);
+  partie.poser('repas', 1, 1);
+  partie.poser('lecture', 1, 2);
+  partie.poser('repas', 2, 1);
   assert.equal(partie.estTerminee, false);
-  partie.poser('sieste', 4);
+  partie.poser('sieste', 2, 2);
   assert.equal(partie.estTerminee, true);
   assert.equal(partie.affectationAttendue, null);
 });
@@ -66,7 +78,7 @@ test('un niveau inconnu ou un planning vide sont refusés', () => {
   assert.throws(() => new Partie(NIVEAUX.placer, []), RangeError);
 });
 
-test('après une réussite, un post-it de plus, sans dépasser le nombre de cases', () => {
-  assert.equal(nombreSuivant(3, 5), 4);
-  assert.equal(nombreSuivant(5, 5), 5);
+test('après une réussite, l’étape suivante, sans dépasser la dernière', () => {
+  assert.equal(nombreSuivant(3, 4), 4);
+  assert.equal(nombreSuivant(4, 4), 4);
 });

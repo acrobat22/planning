@@ -1,0 +1,8 @@
+[
+  { "jour": "lundi", "heure": 8, "activite": "medicaments" },
+  { "jour": "mardi", "heure": 15, "activite": "promenade" },
+  { "jour": "mercredi", "heure": 12, "activite": "repas" },
+  { "jour": "jeudi", "heure": 15, "activite": "telephone" },
+  { "jour": "samedi", "heure": 15, "activite": "sieste" },
+  { "jour": "dimanche", "heure": 12, "activite": "repas" }
+]

@@ -1,7 +1,7 @@
 {
   "name": "Mon planning",
   "short_name": "Planning",
-  "description": "Jeu de mémoire en réalité virtuelle : placer ses activités sur un planning de la journée, pour le casque Meta Quest.",
+  "description": "Jeu de mémoire en réalité virtuelle : placer ses activités sur le planning de la semaine, pour le casque Meta Quest.",
   "lang": "fr",
   "dir": "ltr",
   "start_url": "./",

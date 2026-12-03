@@ -14,7 +14,7 @@ export const CONFIG = Object.freeze({
   /** Textes de la page qui ne figurent pas dans `index.html`. */
   textes: Object.freeze({
     /** Description de l'aperçu 3D pour les lecteurs d'écran. */
-    descriptionApercu: 'Aperçu de la scène : un planning de la journée et des post-it sur une table, dans une pièce lumineuse',
+    descriptionApercu: 'Aperçu de la scène : le tableau incliné de la semaine et des post-it sur une table, dans une pièce lumineuse',
   }),
 
   /** Décor photographié tout autour (Poly Haven, CC0). */
@@ -76,7 +76,8 @@ export const CONFIG = Object.freeze({
    */
   camera: Object.freeze({
     position: Object.freeze({ x: 0, y: 1.6, z: 0.18 }),
-    visee: Object.freeze({ x: 0, y: 0.7, z: -0.36 }),
+    // Visée relevée pour le tableau de la semaine : on voit le panneau (17° sous l'horizontale) et la réserve (68°).
+    visee: Object.freeze({ x: 0, y: 0.9, z: -0.6 }),
     champDeVision: 66,
   }),
 
@@ -165,17 +166,31 @@ export const CONFIG = Object.freeze({
   }),
 
   /**
-   * Le jeu : un planning de la journée sur un pupitre incliné, des post-it à
+   * Le jeu : le planning de la semaine sur un tableau incliné, des post-it à
    * y placer. Tout est à portée de main du joueur assis (vérifié par
    * `tests/disposition.test.js`).
    */
   planning: Object.freeze({
-    /** Heures des cases du planning, de gauche à droite. */
-    creneaux: Object.freeze([8, 12, 15, 18, 20]),
+    /** Jours de la semaine, colonnes du tableau de gauche à droite (l'identifiant sert dans « Ma semaine »). */
+    jours: Object.freeze([
+      Object.freeze({ id: 'lundi', nom: 'Lundi' }),
+      Object.freeze({ id: 'mardi', nom: 'Mardi' }),
+      Object.freeze({ id: 'mercredi', nom: 'Mercredi' }),
+      Object.freeze({ id: 'jeudi', nom: 'Jeudi' }),
+      Object.freeze({ id: 'vendredi', nom: 'Vendredi' }),
+      Object.freeze({ id: 'samedi', nom: 'Samedi', weekEnd: true }),
+      Object.freeze({ id: 'dimanche', nom: 'Dimanche', weekEnd: true }),
+    ]),
+    /**
+     * Heures des lignes du tableau, de haut en bas : matin, midi, après-midi,
+     * soir. Quatre seulement : avec une cinquième ligne, la plus haute
+     * obligerait à lever les bras au-dessus de l'épaule.
+     */
+    creneaux: Object.freeze([8, 12, 15, 20]),
     /** Fichier des activités (modifiable sans toucher au code). */
     fichierActivites: './donnees/activites.json',
-    /** Journée personnelle fixe (« Ma journée ») ; facultative : sans elle, seul le hasard est proposé. */
-    fichierJournee: './donnees/ma-journee.json',
+    /** Semaine personnelle fixe (« Ma semaine ») ; facultative : sans elle, seul le hasard est proposé. */
+    fichierSemaine: './donnees/ma-semaine.json',
     /** Couleur du texte des post-it et des étiquettes (contraste ≥ 7:1 vérifié par les tests). */
     couleurTexte: '#1a1a1a',
 
@@ -190,57 +205,71 @@ export const CONFIG = Object.freeze({
     }),
 
     /**
-     * Pupitre incliné posé sur la table : il porte une rangée de cases (une
-     * par heure), avec l'heure écrite au-dessus de chaque case. Incliné plutôt
-     * que vertical : les bras restent bas.
+     * Tableau de la semaine, incliné comme un chevalet et posé sur la table :
+     * une colonne par jour, une ligne par heure. Heures écrites à gauche et à
+     * droite, noms des jours en haut. Très incliné plutôt que vertical : la
+     * rangée du haut reste à peine au-dessus de l'épaule.
      */
     pupitre: Object.freeze({
-      /** Inclinaison par rapport à l'horizontale (environ 34°). */
-      angle: 0.6,
+      /** Inclinaison par rapport à l'horizontale (environ 55°). */
+      angle: 0.96,
       /** Bord avant, posé sur la table. */
-      avantZ: -0.31,
-      /** Longueur le long de la pente, et épaisseur de la planche. */
-      longueurPente: 0.3,
+      avantZ: -0.28,
+      /** Épaisseur de la planche. */
       epaisseur: 0.015,
-      /** Cases : taille, écart entre elles, distance de leur centre au bord avant. */
-      largeurCreneau: 0.14,
-      hauteurCreneau: 0.15,
-      ecartCreneaux: 0.02,
-      distanceCreneau: 0.11,
-      /** Étiquettes des heures, au-dessus des cases. */
-      distanceEtiquette: 0.235,
-      hauteurEtiquette: 0.06,
-      /** Marge de la planche autour des cases. */
-      marge: 0.03,
+      /** Cases : côté et écart entre elles (l'écart laisse voir le contour du jour mis en valeur). */
+      tailleCase: 0.105,
+      ecartCases: 0.012,
+      /** Bande sous la dernière ligne, et au-dessus des noms des jours. */
+      margeBas: 0.02,
+      margeHaut: 0.01,
+      /** Bande des noms des jours, au-dessus des cases. */
+      hauteurEnTete: 0.05,
+      /** Colonnes des heures, à gauche et à droite des cases. */
+      largeurHeure: 0.06,
+      /** Marge latérale de la planche. */
+      marge: 0.012,
       couleur: 0xf2f0eb,
     }),
 
-    /** Post-it un peu plus grands que nature (7,6 cm), pour un texte très gros. */
+    /** Post-it un peu plus grands que nature (7,6 cm), mais plus petits que les cases. */
     postIt: Object.freeze({
-      taille: 0.12,
+      taille: 0.09,
       epaisseur: 0.003,
     }),
 
-    /** Réserve : une rangée de post-it à plat sur la table, devant le pupitre. */
+    /** Réserve : une rangée de post-it à plat sur la table, devant le tableau. */
     reserve: Object.freeze({
-      z: -0.22,
-      pas: 0.14,
+      z: -0.215,
+      pas: 0.11,
+      /** Nombre maximal de post-it (au-delà, la rangée touche les boutons). */
+      maximum: 7,
     }),
 
-    /** Panneau des consignes, au-dessus du pupitre (texte clair sur fond sombre). */
+    /** Panneau des consignes, au-dessus du tableau (texte clair sur fond sombre). */
     panneau: Object.freeze({
-      largeur: 0.72,
+      largeur: 0.9,
       hauteur: 0.2,
-      position: Object.freeze({ x: 0, y: 1.12, z: -0.66 }),
+      position: Object.freeze({ x: 0, y: 1.33, z: -0.7 }),
       /** Inclinaison vers le haut (vers les yeux du joueur), en radians. */
       inclinaison: -0.2,
     }),
 
     partie: Object.freeze({
-      /** Post-it de la première partie ; un de plus après chaque réussite, jusqu'au nombre de cases. */
-      nombreDepart: 3,
+      /**
+       * Étapes au hasard, de la plus facile à la plus longue : on passe à la
+       * suivante après chaque réussite. D'abord un seul jour, puis deux, trois,
+       * enfin toute la semaine (au plus `reserve.maximum` post-it).
+       */
+      etapes: Object.freeze([
+        Object.freeze({ jours: 1, postIts: 3 }),
+        Object.freeze({ jours: 1, postIts: 4 }),
+        Object.freeze({ jours: 2, postIts: 5 }),
+        Object.freeze({ jours: 3, postIts: 6 }),
+        Object.freeze({ jours: 7, postIts: 7 }),
+      ]),
       /** Distance entre le centre d'un post-it lâché et celui d'une case pour qu'il s'y colle (généreuse). */
-      distanceAccrochage: 0.09,
+      distanceAccrochage: 0.075,
     }),
 
     indice: Object.freeze({
@@ -248,10 +277,10 @@ export const CONFIG = Object.freeze({
       delaiCoupDePouce: 30000,
     }),
 
-    /** Boutons posés sur la table, de part et d'autre de la réserve. */
+    /** Boutons posés sur la table, de part et d'autre de la réserve, devant le tableau. */
     boutons: Object.freeze({
-      accueil: Object.freeze({ x: -0.52, z: -0.24 }),
-      action: Object.freeze({ x: 0.52, z: -0.24 }),
+      accueil: Object.freeze({ x: -0.52, z: -0.21 }),
+      action: Object.freeze({ x: 0.52, z: -0.21 }),
     }),
   }),
 });

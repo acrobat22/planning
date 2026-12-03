@@ -1,13 +1,18 @@
 # Mon planning (WebXR) — nom provisoire
 
 Jeu de **mémoire** en réalité virtuelle pour des **personnes âgées** : assis,
-on place des **post-it** (« Repas », « Lecture »…) sur le **planning horaire**
-de la journée, dans le navigateur du **Meta Quest 3**, sans installation.
+on place des **post-it** (« Repas », « Lecture »…) sur le **planning de la
+semaine**, dans le navigateur du **Meta Quest 3**, sans installation.
 
 - Un seul geste : le **pincement** (pouce + index) ; à l'ordinateur, la souris
   remplace la main (« Essayer sans casque »).
-- Le planning est posé sur un **pupitre incliné**, tout est à portée de main
-  en restant assis ; cinq cases : 8 h, 12 h, 15 h, 18 h, 20 h.
+- Le planning est un **tableau incliné** (environ 55°, comme un chevalet) :
+  une colonne par jour, du lundi au dimanche, et une ligne par moment de la
+  journée : 8 h, 12 h, 15 h, 20 h. Tout est à portée de main en restant assis,
+  et la rangée du haut reste à hauteur d'épaule (vérifié par les tests).
+- Aides à la lecture : jours écrits en entier, heures rappelées à gauche et à
+  droite, lignes alternées (clair / un peu plus foncé), jours de la partie
+  entourés d'un contour épais avec leur nom en gras, week-end hachuré.
 - Ni chrono ni échec : un post-it posé sur la mauvaise case retourne
   doucement devant soi, sans son d'erreur.
 
@@ -17,19 +22,21 @@ Deux exercices, au choix sur la page d'accueil :
 
 | Exercice | Déroulé |
 |---|---|
-| **Placer** (découverte) | Le panneau donne une consigne à la fois, dans l'ordre des heures : « Placez « Repas » à 12 heures ». |
+| **Placer** (découverte) | Le panneau donne une consigne à la fois, jour par jour dans l'ordre des heures : « Mardi, 12 heures : placez « Repas ». » |
 | **Retenir** (mémoire) | Le planning complet est montré, aussi longtemps que voulu. Après « J'ai retenu », les post-it reviennent mélangés devant soi : on les replace de mémoire. |
 
 - **Un indice** : la bonne case s'entoure d'un contour épais et le nom de
   l'activité y apparaît. Il s'allume aussi de lui-même après 30 secondes sans
   post-it posé.
-- Chaque journée réussie ajoute un post-it (3, puis 4, puis 5). « Accueil »
-  ramène à la page d'accueil et repart de 3.
-- **Quelle journée ?** « Ma journée » reprend la vraie journée de la personne
-  (toujours la même, voir plus bas) ; « Au hasard » tire une nouvelle journée
+- Chaque partie réussie passe à l'étape suivante : un jour et 3 post-it, un
+  jour et 4, deux jours et 5, trois jours et 6, enfin toute la semaine et 7
+  (réglable : `planning.partie.etapes` dans `src/config.js`). Les jours tirés
+  se suivent. « Accueil » ramène à la page d'accueil et repart du début.
+- **Quelle semaine ?** « Ma semaine » reprend la vraie semaine de la personne
+  (toujours la même, voir plus bas) ; « Au hasard » tire un nouveau planning
   à chaque partie, en respectant les heures possibles de chaque activité
-  (le repas à 12 h ou 20 h, la sieste à 15 h…). Le choix n'apparaît que s'il
-  existe une journée personnelle.
+  (le repas à 12 h ou 20 h, la sieste à 15 h…), une activité au plus une fois
+  par jour. Le choix n'apparaît que s'il existe une semaine personnelle.
 
 ## État d'avancement
 
@@ -38,6 +45,7 @@ Deux exercices, au choix sur la page d'accueil :
 | 1 | Projet créé à partir du socle | ✅ |
 | 2 | Niveaux « Placer » et « Retenir », indice, journées de plus en plus longues | ✅ à valider en casque |
 | 2 bis | Petit déjeuner (case 8 h), heures possibles par activité, « Ma journée » | ✅ à valider en casque |
+| 2 ter | Tableau de la semaine (7 jours × 4 moments), progression par jours, « Ma semaine » | ✅ à vérifier dans Chrome et en casque |
 | 3 | Niveau « Se souvenir » (questions sur le planning) | à faire |
 
 ## Modifier les activités
@@ -52,46 +60,52 @@ modifiable sans toucher au code :
 ```
 
 - `id` : mot en minuscules, sans espace ni accent, unique.
-- `texte` : ce qui est écrit sur le post-it (court : il doit tenir sur une ligne).
+- `texte` : ce qui est écrit sur le post-it (court ; un texte long de deux mots
+  ou plus, « Petit déjeuner », passe sur deux lignes).
 - `couleur` : couleur claire au format `#rrggbb` (le texte noir doit garder un
   contraste d'au moins 7:1 : `node --test` le vérifie).
 - `icone` : `tasse`, `assiette`, `livre`, `arbre`, `pilule`, `telephone` ou `lune`.
-- `heures` (facultatif) : heures où l'activité peut tomber dans une journée au
-  hasard, parmi 8, 12, 15, 18, 20 (toutes si absent).
+- `heures` (facultatif) : heures où l'activité peut tomber dans un planning au
+  hasard, parmi 8, 12, 15, 20 (toutes si absent).
 
 Un fichier mal écrit est refusé avec un message qui désigne l'activité
 fautive (affiché sur la page d'accueil). Les tests vérifient qu'une journée au
-hasard peut toujours remplir les cinq cases.
+hasard peut toujours remplir les quatre cases d'un jour, et que chaque étape
+de la progression est possible.
 
-## Ma journée (planning personnel)
+## Ma semaine (planning personnel)
 
-La vraie journée de la personne, dans [donnees/ma-journee.json](donnees/ma-journee.json) :
+La vraie semaine de la personne, dans [donnees/ma-semaine.json](donnees/ma-semaine.json) :
 
 ```json
 [
-  { "activite": "petit-dejeuner", "heure": 8 },
-  { "activite": "repas", "heure": 12 },
-  { "activite": "sieste", "heure": 15 }
+  { "jour": "lundi", "heure": 8, "activite": "medicaments" },
+  { "jour": "mardi", "heure": 15, "activite": "promenade" },
+  { "jour": "dimanche", "heure": 12, "activite": "repas" }
 ]
 ```
+
+- `jour` : `lundi`, `mardi`, `mercredi`, `jeudi`, `vendredi`, `samedi` ou `dimanche`.
 
 - `activite` : l'`id` d'une activité de `activites.json` (pour une activité
   propre à la personne, « Kiné » par exemple, l'ajouter d'abord dans
   `activites.json` avec une des icônes existantes).
-- `heure` : 8, 12, 15, 18 ou 20 ; une seule activité par heure ; de 1 à 5 lignes.
-- Les heures possibles ne s'appliquent pas ici : c'est la vraie journée qui compte.
+- `heure` : 8, 12, 15 ou 20 ; une seule activité par case (jour et heure) ;
+  une même activité peut revenir plusieurs fois.
+- De 1 à 7 lignes : c'est le nombre de post-it qui tiennent devant le tableau.
+- Les heures possibles ne s'appliquent pas ici : c'est la vraie semaine qui compte.
 - Sans ce fichier, seul le hasard est proposé. Une erreur d'écriture est
   expliquée sur la page d'accueil.
 
 ## Structure
 
 ```
-index.html                 Page d'accueil : choix de l'exercice et de la journée, bouton VR, sons doux, « Essayer sans casque »
+index.html                 Page d'accueil : choix de l'exercice et de la semaine, bouton VR, sons doux, « Essayer sans casque »
 styles/accueil.css         Styles de la page (contraste ≥ 7:1)
 manifest.webmanifest       Application web installable (nom, icônes, couleurs)
 serveur.py                 Serveur local sans cache
 donnees/activites.json     Activités des post-it (texte, couleur, icône, heures possibles)
-donnees/ma-journee.json    Journée personnelle (facultative)
+donnees/ma-semaine.json    Semaine personnelle (facultative)
 vendor/three/              Three.js 0.186.1 (copie locale, licence MIT)
 vendor/webxr-input-profiles/  Modèles 3D des mains (licence MIT)
 ressources/environnements/ Pièce photographiée « Lebombo » (photo + HDR, Poly Haven, CC0)
@@ -104,14 +118,14 @@ src/
   interface/               Boutons 3D, icônes, sons, mode sans casque (socle)
   objets/                  Saisie, objet déplaçable, mouvements, chargement glTF (socle)
   jeu/activites.js         Logique pure : validation du fichier des activités, contraste
-  jeu/tirage.js            Logique pure : planning au hasard (heures possibles), nombre maximal, mélange
-  jeu/journee.js           Logique pure : validation de « Ma journée »
-  jeu/partie.js            Logique pure : niveaux, phases, post-it posés, consigne attendue
+  jeu/tirage.js            Logique pure : journée et semaine au hasard (heures possibles), nombre maximal, mélange
+  jeu/semaine.js           Logique pure : validation de « Ma semaine »
+  jeu/partie.js            Logique pure : niveaux, phases, cases remplies, consigne attendue
   jeu/indice.js            Logique pure : quand montrer la bonne case
-  jeu/disposition.js       Logique pure : pupitre, cases, réserve, case visée (portée testée)
-  jeu/dessins.js           Icônes des activités et texte ajusté (canevas 2D)
+  jeu/disposition.js       Logique pure : grille du tableau, réserve, case visée (portée et hauteur testées)
+  jeu/dessins.js           Icônes des activités, texte ajusté, découpe sur deux lignes (canevas 2D)
   jeu/table.js             Table
-  jeu/pupitre.js           Pupitre incliné : cases, heures, indice
+  jeu/pupitre.js           Tableau incliné de la semaine : cases, jours, heures, jours mis en valeur, indice
   jeu/postIt.js            Post-it (papier coloré, icône, texte)
   jeu/panneau.js           Panneau des consignes
 tests/                     Tests des fonctions pures (node --test)
@@ -176,7 +190,8 @@ testées.
 
 ## Règles d'accessibilité à garder
 
-Joueur assis, tout à portée de main (0,55 à 0,65 m) ; un seul geste ; zone de
+Joueur assis, tout à portée de main (0,65 m au plus), rangée la plus haute à
+8 cm au plus au-dessus de l'épaule ; un seul geste ; zone de
 saisie généreuse ; pas de chrono, pas d'échec, pas de son d'erreur ; texte
 très gros, contraste ≥ 7:1 ; information jamais portée par la couleur seule ;
 animations lentes, sans clignotement ; sons doux désactivables.
