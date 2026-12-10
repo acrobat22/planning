@@ -1,15 +1,16 @@
 /**
- * @file Disposition à portée de main d'un joueur assis : tableau incliné de
- * la semaine (une colonne par jour, une ligne par heure), réserve de post-it,
- * cases visées.
+ * @file Disposition à portée de main d'un joueur assis : pupitre incliné de
+ * la journée (les heures d'un jour, en rangées), réserve de post-it, cases
+ * visées ; et tableau mural de la semaine, seulement regardé.
  *
- * Repère : joueur assis à l'origine, face à -z, y vers le haut. Le tableau
+ * Repère : joueur assis à l'origine, face à -z, y vers le haut. Le pupitre
  * repose sur la table par son bord avant et monte en s'éloignant du joueur :
- * un point du tableau est repéré par `x` et par sa distance `s` le long de la
+ * un point du pupitre est repéré par `x` et par sa distance `s` le long de la
  * pente, depuis le bord avant.
  *
- * Le long de la pente, de bas en haut : marge, lignes des heures (la première
- * heure, 8 h, tout en haut, comme dans un agenda), bande des noms des jours.
+ * Le long de la pente, de bas en haut : marge, puis pour chaque rangée (la
+ * dernière en bas) ses cases et la bande de ses heures écrites, enfin la
+ * consigne. La première rangée (8 h à 14 h) est en haut, comme dans un agenda.
  *
  * Logique pure : fonctionne avec des objets `{ x, y, z }`, testable avec
  * `node --test` (vérification de la portée dans `tests/disposition.test.js`).
@@ -24,9 +25,8 @@
 
 /**
  * @typedef {object} CaseTableau
- * @property {number} indiceJour - Colonne (0 = lundi).
- * @property {number} indiceCreneau - Ligne (0 = première heure, en haut).
- * @property {Point3D} centre - Centre de la case, sur la surface du tableau.
+ * @property {number} indiceCreneau - Heure (0 = première heure, en haut à gauche).
+ * @property {Point3D} centre - Centre de la case, sur la surface du pupitre.
  */
 
 /**
@@ -58,9 +58,9 @@ export function pointPupitre(x, s, pupitre, hauteurTable) {
 }
 
 /**
- * Pas de la grille : côté d'une case plus l'écart entre deux cases.
+ * Pas de la grille entre deux colonnes : côté d'une case plus l'écart entre deux cases.
  *
- * @param {{ tailleCase: number, ecartCases: number }} pupitre - Réglages du tableau.
+ * @param {{ tailleCase: number, ecartCases: number }} pupitre - Réglages du pupitre.
  * @returns {number}
  */
 export function pasGrille(pupitre) {
@@ -68,87 +68,164 @@ export function pasGrille(pupitre) {
 }
 
 /**
- * Position latérale (x) du centre de chaque colonne (jour), centrées sur le joueur.
+ * Pas entre deux rangées, le long de la pente : une case, la bande de ses
+ * heures écrites et l'écart.
  *
- * @param {number} nombreJours - Nombre de colonnes.
- * @param {object} pupitre - Réglages du tableau.
+ * @param {{ tailleCase: number, ecartCases: number, hauteurBandeHeures: number }} pupitre - Réglages du pupitre.
+ * @returns {number}
+ */
+export function pasRangee(pupitre) {
+  return pupitre.tailleCase + pupitre.hauteurBandeHeures + pupitre.ecartCases;
+}
+
+/**
+ * Nombre de rangées du pupitre pour une journée.
+ *
+ * @param {number} nombreCreneaux - Nombre d'heures de la journée.
+ * @param {{ casesParRangee: number }} pupitre - Réglages du pupitre.
+ * @returns {number}
+ */
+export function nombreRangees(nombreCreneaux, pupitre) {
+  return Math.ceil(nombreCreneaux / pupitre.casesParRangee);
+}
+
+/**
+ * Position latérale (x) du centre de chaque colonne, centrées sur le joueur.
+ *
+ * @param {number} nombreColonnes - Nombre de colonnes.
+ * @param {object} pupitre - Réglages du pupitre.
  * @returns {number[]}
  */
-export function abscissesJours(nombreJours, pupitre) {
+export function abscissesColonnes(nombreColonnes, pupitre) {
   const pas = pasGrille(pupitre);
-  return [...Array(nombreJours).keys()].map((indice) => (indice - (nombreJours - 1) / 2) * pas);
+  return [...Array(nombreColonnes).keys()].map((indice) => (indice - (nombreColonnes - 1) / 2) * pas);
 }
 
 /**
- * Distance le long de la pente du centre d'une ligne (heure). La première
- * heure est en haut.
+ * Distance le long de la pente du centre des cases d'une rangée. La première
+ * rangée (le matin) est en haut, comme dans un agenda.
  *
- * @param {number} indiceCreneau - Ligne (0 = première heure).
- * @param {number} nombreCreneaux - Nombre de lignes.
- * @param {object} pupitre - Réglages du tableau.
+ * @param {number} rangee - Rangée (0 = première, en haut).
+ * @param {number} rangees - Nombre de rangées.
+ * @param {object} pupitre - Réglages du pupitre.
  * @returns {number}
  */
-export function distanceLigne(indiceCreneau, nombreCreneaux, pupitre) {
-  return pupitre.margeBas + pupitre.tailleCase / 2 + (nombreCreneaux - 1 - indiceCreneau) * pasGrille(pupitre);
+export function distanceRangee(rangee, rangees, pupitre) {
+  return pupitre.margeBas + pupitre.tailleCase / 2 + (rangees - 1 - rangee) * pasRangee(pupitre);
 }
 
 /**
- * Distance le long de la pente du centre de la bande des noms des jours.
+ * Distance le long de la pente du centre de la bande des heures d'une rangée
+ * (juste au-dessus de ses cases).
  *
- * @param {number} nombreCreneaux - Nombre de lignes.
- * @param {object} pupitre - Réglages du tableau.
+ * @param {number} rangee - Rangée (0 = première, en haut).
+ * @param {number} rangees - Nombre de rangées.
+ * @param {object} pupitre - Réglages du pupitre.
  * @returns {number}
  */
-export function distanceEnTete(nombreCreneaux, pupitre) {
-  return pupitre.margeBas + nombreCreneaux * pasGrille(pupitre) + pupitre.hauteurEnTete / 2;
+export function distanceBandeHeures(rangee, rangees, pupitre) {
+  return distanceRangee(rangee, rangees, pupitre) + pupitre.tailleCase / 2 + pupitre.hauteurBandeHeures / 2;
 }
 
 /**
- * Dimensions de la planche : assez large pour les colonnes des jours et les
- * deux colonnes des heures, assez longue pour les lignes et les noms des jours.
+ * Distance le long de la pente du centre de la consigne, en haut du pupitre.
  *
- * @param {number} nombreJours - Nombre de colonnes.
- * @param {number} nombreCreneaux - Nombre de lignes.
- * @param {object} pupitre - Réglages du tableau.
+ * @param {number} rangees - Nombre de rangées.
+ * @param {object} pupitre - Réglages du pupitre.
+ * @returns {number}
+ */
+export function distanceEnTete(rangees, pupitre) {
+  return pupitre.margeBas + rangees * pasRangee(pupitre) + pupitre.hauteurEnTete / 2;
+}
+
+/**
+ * Dimensions de la planche : assez large pour une rangée de cases, assez
+ * longue pour les rangées, leurs heures et la consigne.
+ *
+ * @param {number} rangees - Nombre de rangées.
+ * @param {object} pupitre - Réglages du pupitre.
  * @returns {{ largeur: number, longueurPente: number }}
  */
-export function dimensionsPlanche(nombreJours, nombreCreneaux, pupitre) {
-  const pas = pasGrille(pupitre);
+export function dimensionsPlanche(rangees, pupitre) {
   return {
-    largeur: nombreJours * pas + 2 * (pupitre.largeurHeure + pupitre.marge),
-    longueurPente: pupitre.margeBas + nombreCreneaux * pas + pupitre.hauteurEnTete + pupitre.margeHaut,
+    largeur: pupitre.casesParRangee * pasGrille(pupitre) + 2 * pupitre.marge,
+    longueurPente: pupitre.margeBas + rangees * pasRangee(pupitre) + pupitre.hauteurEnTete + pupitre.margeHaut,
   };
 }
 
 /**
- * Position latérale (x) des colonnes des heures, à gauche et à droite des cases.
+ * Rangée et colonne d'une heure sur le pupitre : les heures se suivent de
+ * gauche à droite, puis à la rangée suivante.
  *
- * @param {number} nombreJours - Nombre de colonnes de cases.
- * @param {object} pupitre - Réglages du tableau.
- * @returns {[number, number]} Abscisses gauche et droite.
+ * @param {number} indiceCreneau - Heure (0 = première).
+ * @param {{ casesParRangee: number }} pupitre - Réglages du pupitre.
+ * @returns {{ rangee: number, colonne: number }}
  */
-export function abscissesHeures(nombreJours, pupitre) {
-  const bord = (nombreJours * pasGrille(pupitre)) / 2 + pupitre.largeurHeure / 2;
-  return [-bord, bord];
+export function placeCreneau(indiceCreneau, pupitre) {
+  return {
+    rangee: Math.floor(indiceCreneau / pupitre.casesParRangee),
+    colonne: indiceCreneau % pupitre.casesParRangee,
+  };
 }
 
 /**
- * Toutes les cases du tableau, jour par jour (lundi d'abord), chaque jour de
- * la première à la dernière heure.
+ * Toutes les cases du pupitre pour une journée, de la première à la dernière heure.
  *
- * @param {number} nombreJours - Nombre de colonnes.
- * @param {number} nombreCreneaux - Nombre de lignes.
- * @param {object} pupitre - Réglages du tableau.
+ * @param {number} nombreCreneaux - Nombre d'heures de la journée.
+ * @param {object} pupitre - Réglages du pupitre.
  * @param {number} hauteurTable - Hauteur du dessus de la table.
  * @returns {CaseTableau[]}
  */
-export function casesTableau(nombreJours, nombreCreneaux, pupitre, hauteurTable) {
-  return abscissesJours(nombreJours, pupitre).flatMap((x, indiceJour) =>
-    [...Array(nombreCreneaux).keys()].map((indiceCreneau) => ({
-      indiceJour,
+export function casesJournee(nombreCreneaux, pupitre, hauteurTable) {
+  const rangees = nombreRangees(nombreCreneaux, pupitre);
+  const abscisses = abscissesColonnes(pupitre.casesParRangee, pupitre);
+  return [...Array(nombreCreneaux).keys()].map((indiceCreneau) => {
+    const { rangee, colonne } = placeCreneau(indiceCreneau, pupitre);
+    return {
       indiceCreneau,
-      centre: pointPupitre(x, distanceLigne(indiceCreneau, nombreCreneaux, pupitre), pupitre, hauteurTable),
-    })));
+      centre: pointPupitre(abscisses[colonne], distanceRangee(rangee, rangees, pupitre), pupitre, hauteurTable),
+    };
+  });
+}
+
+/**
+ * @typedef {object} RepereMur
+ * @property {number} largeur - Largeur de la surface du tableau mural.
+ * @property {number} hauteur - Hauteur de la surface.
+ * @property {Point3D} centre - Centre de la surface.
+ * @property {number[]} xJours - Centre de chaque colonne (jour).
+ * @property {number[]} yCreneaux - Centre de chaque ligne (heure), de haut en bas.
+ * @property {[number, number]} xHeures - Centre des colonnes des heures, à gauche et à droite.
+ * @property {number} yEnTete - Centre de la bande des noms des jours.
+ */
+
+/**
+ * Repère du tableau mural (debout, face au joueur, centré devant lui) : une
+ * colonne par jour, une ligne par heure, heures à gauche et à droite, noms
+ * des jours en haut.
+ *
+ * @param {number} nombreJours - Nombre de colonnes.
+ * @param {number} nombreCreneaux - Nombre de lignes.
+ * @param {object} mur - Réglages du tableau mural.
+ * @returns {RepereMur}
+ */
+export function repereMur(nombreJours, nombreCreneaux, mur) {
+  const pasX = mur.largeurCase + mur.ecart;
+  const pasY = mur.hauteurCase + mur.ecart;
+  const largeur = 2 * (mur.marge + mur.largeurHeures) + nombreJours * pasX;
+  const hauteur = 2 * mur.marge + mur.hauteurEnTete + nombreCreneaux * pasY;
+  const haut = mur.bas + hauteur;
+  const gaucheCases = -largeur / 2 + mur.marge + mur.largeurHeures;
+  const hautCases = haut - mur.marge - mur.hauteurEnTete;
+  return {
+    largeur,
+    hauteur,
+    centre: { x: 0, y: mur.bas + hauteur / 2, z: mur.z },
+    xJours: [...Array(nombreJours).keys()].map((indice) => gaucheCases + (indice + 0.5) * pasX),
+    yCreneaux: [...Array(nombreCreneaux).keys()].map((indice) => hautCases - (indice + 0.5) * pasY),
+    xHeures: [gaucheCases - mur.largeurHeures / 2, -gaucheCases + mur.largeurHeures / 2],
+    yEnTete: haut - mur.marge - mur.hauteurEnTete / 2,
+  };
 }
 
 /**

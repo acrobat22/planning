@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { NIVEAUX, PHASES, Partie, nombreSuivant } from '../src/jeu/partie.js';
+import { NIVEAUX, PHASES, Partie, decouperEnPaquets, nombreSuivant } from '../src/jeu/partie.js';
 
 /** Deux jours ; le repas revient le mardi. */
 const PLANNING = [
@@ -43,10 +43,23 @@ test('une case remplie ne reçoit pas un second post-it', () => {
   assert.equal(partie.poser('repas', 1, 1), false);
 });
 
-test('deux post-it de la même activité vont chacun dans l’une de ses cases, dans n’importe quel ordre', () => {
+test('deux post-it de la même activité, le même jour, vont chacun dans l’une de ses cases, dans n’importe quel ordre', () => {
+  const deuxRepas = [
+    { activite: { id: 'repas' }, indiceJour: 1, indiceCreneau: 4 },
+    { activite: { id: 'repas' }, indiceJour: 1, indiceCreneau: 12 },
+  ];
+  const partie = new Partie(NIVEAUX.placer, deuxRepas);
+  assert.equal(partie.poser('repas', 1, 12), true);
+  assert.equal(partie.poser('repas', 1, 4), true);
+  assert.equal(partie.estTerminee, true);
+});
+
+test('un post-it d’un autre jour que celui du pupitre est refusé, jusqu’à ce que son jour arrive', () => {
   const partie = new Partie(NIVEAUX.placer, PLANNING);
+  assert.equal(partie.poser('repas', 2, 1), false);
+  partie.poser('repas', 1, 1);
+  partie.poser('lecture', 1, 2);
   assert.equal(partie.poser('repas', 2, 1), true);
-  assert.equal(partie.poser('repas', 1, 1), true);
 });
 
 test('la consigne suit les jours puis les heures, en sautant les cases déjà remplies', () => {
@@ -107,21 +120,19 @@ test('le paquet suivant arrive quand tous les post-it du paquet sont posés', ()
   assert.equal(partie.poser('sieste', 2, 2), true);
 });
 
-test('un repas du premier paquet peut remplir une case « Repas » d’un autre jour', () => {
+test('un repas du premier paquet ne peut pas remplir une case « Repas » d’un autre jour', () => {
   const partie = new Partie(NIVEAUX.placer, SEMAINE_CHARGEE, 2);
-  assert.equal(partie.poser('repas', 2, 1), true);
-  partie.poser('lecture', 1, 2);
-  // Le repas du second paquet remplit la case restante.
+  assert.equal(partie.poser('repas', 2, 1), false);
   assert.equal(partie.poser('repas', 1, 1), true);
 });
 
 test('la consigne ne montre que des cases dont le post-it est dans la réserve', () => {
   const partie = new Partie(NIVEAUX.placer, SEMAINE_CHARGEE, 2);
-  partie.poser('repas', 2, 1);
-  // Le repas du lundi n'a plus de post-it dans ce paquet : on demande la lecture.
+  partie.poser('repas', 1, 1);
+  // Le repas est posé : on demande la lecture, puis le jour suivant arrive.
   assert.deepEqual(partie.affectationAttendue, PLANNING[1]);
   partie.poser('lecture', 1, 2);
-  assert.deepEqual(partie.affectationAttendue, PLANNING[0]);
+  assert.deepEqual(partie.affectationAttendue, PLANNING[2]);
 });
 
 test('le dernier post-it posé termine la partie, même au milieu des paquets', () => {
@@ -130,4 +141,31 @@ test('le dernier post-it posé termine la partie, même au milieu des paquets', 
     assert.equal(partie.poser(activite.id, indiceJour, indiceCreneau), true);
   }
   assert.equal(partie.estTerminee, true);
+});
+
+test('un paquet ne mélange jamais deux jours, même quand la réserve a de la place', () => {
+  // Trois post-it le mardi, un le mercredi, réserve de deux : [mardi, mardi], [mardi], [mercredi].
+  const planning = [
+    { activite: { id: 'a' }, indiceJour: 1, indiceCreneau: 0 },
+    { activite: { id: 'b' }, indiceJour: 1, indiceCreneau: 3 },
+    { activite: { id: 'c' }, indiceJour: 1, indiceCreneau: 9 },
+    { activite: { id: 'd' }, indiceJour: 2, indiceCreneau: 4 },
+  ];
+  assert.deepEqual(decouperEnPaquets(planning, 2), [[planning[0], planning[1]], [planning[2]], [planning[3]]]);
+  assert.deepEqual(decouperEnPaquets(planning, 7), [planning.slice(0, 3), [planning[3]]]);
+});
+
+test('le jour en cours suit les paquets, et reste le dernier une fois la partie finie', () => {
+  const partie = new Partie(NIVEAUX.placer, SEMAINE_CHARGEE, 7);
+  assert.equal(partie.nombrePaquets, 3);
+  assert.equal(partie.jourEnCours, 1);
+  partie.poser('repas', 1, 1);
+  partie.poser('lecture', 1, 2);
+  assert.equal(partie.jourEnCours, 2);
+  partie.poser('repas', 2, 1);
+  partie.poser('sieste', 2, 2);
+  assert.equal(partie.jourEnCours, 3);
+  partie.poser('tasse', 3, 0);
+  assert.equal(partie.estTerminee, true);
+  assert.equal(partie.jourEnCours, 3);
 });

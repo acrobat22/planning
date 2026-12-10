@@ -75,10 +75,10 @@ export const CONFIG = Object.freeze({
    * fournit la position et le regard).
    */
   camera: Object.freeze({
-    position: Object.freeze({ x: 0, y: 1.6, z: 0.18 }),
-    // Visée relevée pour le tableau de la semaine : on voit le panneau (17° sous l'horizontale) et la réserve (68°).
-    visee: Object.freeze({ x: 0, y: 0.9, z: -0.6 }),
-    champDeVision: 66,
+    // Un peu en retrait de la chaise : on voit d'un seul regard la réserve, le pupitre et le tableau mural.
+    position: Object.freeze({ x: 0, y: 1.3, z: 0.35 }),
+    visee: Object.freeze({ x: 0, y: 0.66, z: -1.6 }),
+    champDeVision: 76,
   }),
 
   mains: Object.freeze({
@@ -182,11 +182,13 @@ export const CONFIG = Object.freeze({
       Object.freeze({ id: 'dimanche', nom: 'Dimanche', weekEnd: true }),
     ]),
     /**
-     * Heures des lignes du tableau, de haut en bas : matin, midi, après-midi,
-     * soir. Quatre seulement : avec une cinquième ligne, la plus haute
-     * obligerait à lever les bras au-dessus de l'épaule.
+     * Heures de la journée, de 8 h à 21 h (une plage par heure). Le pupitre
+     * n'en montre qu'une journée à la fois, en deux rangées de sept (matin,
+     * puis après-midi et soir) ; le tableau mural montre toute la semaine.
+     * Avec les 4 lignes de l'ancien tableau de la semaine, une cinquième
+     * aurait obligé à lever les bras au-dessus de l'épaule.
      */
-    creneaux: Object.freeze([8, 12, 15, 20]),
+    creneaux: Object.freeze([8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]),
     /** Fichier des activités (modifiable sans toucher au code). */
     fichierActivites: './donnees/activites.json',
     /** Semaine personnelle fixe (« Ma semaine ») ; facultative : sans elle, seul le hasard est proposé. */
@@ -205,10 +207,11 @@ export const CONFIG = Object.freeze({
     }),
 
     /**
-     * Tableau de la semaine, incliné comme un chevalet et posé sur la table :
-     * une colonne par jour, une ligne par heure. Heures écrites à gauche et à
-     * droite, noms des jours en haut. Très incliné plutôt que vertical : la
-     * rangée du haut reste à peine au-dessus de l'épaule.
+     * Pupitre de la journée, incliné comme un chevalet et posé sur la table :
+     * les heures d'un seul jour, en rangées de `casesParRangee` cases, chaque
+     * rangée surmontée de ses heures écrites. La consigne est écrite en haut
+     * du pupitre. Très incliné plutôt que vertical : la rangée du haut reste
+     * sous l'épaule.
      */
     pupitre: Object.freeze({
       /** Inclinaison par rapport à l'horizontale (environ 55°). */
@@ -217,19 +220,48 @@ export const CONFIG = Object.freeze({
       avantZ: -0.28,
       /** Épaisseur de la planche. */
       epaisseur: 0.015,
-      /** Cases : côté et écart entre elles (l'écart laisse voir le contour du jour mis en valeur). */
+      /** Cases : côté et écart entre elles. */
       tailleCase: 0.105,
       ecartCases: 0.012,
-      /** Bande sous la dernière ligne, et au-dessus des noms des jours. */
+      /** Cases par rangée : 7, donc deux rangées pour les 14 heures (8 h à 14 h, 15 h à 21 h). */
+      casesParRangee: 7,
+      /** Bande des heures écrites, au-dessus de chaque rangée de cases. */
+      hauteurBandeHeures: 0.035,
+      /** Bande sous la dernière rangée, et au-dessus de la consigne. */
       margeBas: 0.02,
       margeHaut: 0.01,
-      /** Bande des noms des jours, au-dessus des cases. */
-      hauteurEnTete: 0.05,
-      /** Colonnes des heures, à gauche et à droite des cases. */
-      largeurHeure: 0.06,
+      /** Consigne (texte clair sur fond sombre), en haut du pupitre. */
+      hauteurEnTete: 0.09,
       /** Marge latérale de la planche. */
       marge: 0.012,
       couleur: 0xf2f0eb,
+    }),
+
+    /**
+     * Tableau mural de la semaine, debout derrière le pupitre : seulement à
+     * regarder (on n'y pose rien), il peut donc être hors de portée de main.
+     * Une colonne par jour, une ligne par heure, heures écrites à gauche et à
+     * droite. Il commence au-dessus du bord haut du pupitre vu depuis la
+     * chaise (vérifié par `tests/disposition.test.js`).
+     */
+    mur: Object.freeze({
+      /** Surface du tableau (z négatif : devant le joueur). */
+      z: -1.6,
+      /** Hauteur du bord bas du tableau (au-dessus du pupitre vu par des yeux à 1,15 m). */
+      bas: 0.95,
+      /** Cases : une étiquette par case, plus large que haute. */
+      largeurCase: 0.21,
+      hauteurCase: 0.052,
+      ecart: 0.006,
+      /** Colonnes des heures (à gauche et à droite) et bande des noms des jours. */
+      largeurHeures: 0.12,
+      hauteurEnTete: 0.07,
+      /** Marge tout autour, à l'intérieur du cadre. */
+      marge: 0.02,
+      couleur: 0xf2f0eb,
+      couleurCadre: 0x8a6a45,
+      /** Durée de l'envol des post-it d'une journée terminée vers le tableau (lent, en ms). */
+      dureeEnvol: 1800,
     }),
 
     /** Post-it un peu plus grands que nature (7,6 cm), mais plus petits que les cases. */
@@ -244,15 +276,6 @@ export const CONFIG = Object.freeze({
       pas: 0.11,
       /** Post-it à la fois dans la réserve : taille d'un paquet (au-delà, la rangée touche les boutons). */
       maximum: 7,
-    }),
-
-    /** Panneau des consignes, au-dessus du tableau (texte clair sur fond sombre). */
-    panneau: Object.freeze({
-      largeur: 0.9,
-      hauteur: 0.2,
-      position: Object.freeze({ x: 0, y: 1.33, z: -0.7 }),
-      /** Inclinaison vers le haut (vers les yeux du joueur), en radians. */
-      inclinaison: -0.2,
     }),
 
     partie: Object.freeze({

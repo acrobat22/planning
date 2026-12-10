@@ -20,7 +20,7 @@ const valider = (donnees) => validerSemaine(donnees, ACTIVITES, CRENEAUX, JOURS)
 test('la semaine livrée en exemple est valide et rangée jour par jour, puis par heure', () => {
   const semaine = valider(lire('ma-semaine.json'));
   assert.ok(semaine.length >= 1);
-  const rangs = semaine.map(({ indiceJour, indiceCreneau }) => indiceJour * 10 + indiceCreneau);
+  const rangs = semaine.map(({ indiceJour, indiceCreneau }) => indiceJour * CRENEAUX.length + indiceCreneau);
   assert.deepEqual(rangs, [...rangs].sort((a, b) => a - b));
 });
 
@@ -50,7 +50,7 @@ test('chaque erreur désigne la ligne fautive', () => {
   assert.throws(() => valider([lundi, { jour: 'lundi', heure: 15, activite: 'kine' }]),
     /ligne n° 2 : activité « kine » inconnue/);
   assert.throws(() => valider([{ ...lundi, jour: 'Lundi' }]), /le jour doit être/);
-  assert.throws(() => valider([{ ...lundi, heure: 18 }]), /l'heure doit être/);
+  assert.throws(() => valider([{ ...lundi, heure: 22 }]), /l'heure doit être/);
   assert.throws(() => valider([lundi, { ...lundi, activite: 'lecture' }]), /déjà une activité lundi à 12 h/);
 });
 

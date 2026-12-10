@@ -1,14 +1,13 @@
 /**
- * @file Tableau incliné de la semaine : une colonne par jour (nom écrit en
- * entier en haut), une ligne par heure (heure écrite en gros à gauche et à
- * droite, pour lire une ligne sans perdre l'heure).
+ * @file Pupitre incliné de la journée : les heures d'un seul jour, en rangées
+ * de sept cases (8 h à 14 h en haut, 15 h à 21 h en dessous), chaque rangée
+ * surmontée de ses heures écrites en gros. La consigne (qui nomme le jour)
+ * est écrite en haut du pupitre.
  *
  * Aides à la lecture, pour un public âgé :
- * - lignes alternées (fond clair, fond un peu plus foncé) ;
- * - jours travaillés mis en valeur : colonne entourée d'un contour épais,
- *   nom en gras, cases en pointillés ; les autres jours restent visibles mais
- *   plus discrets (cases unies, nom en graisse normale) ;
- * - week-end distingué par des hachures derrière son nom (pas par la couleur seule).
+ * - rangées alternées (fond clair, fond un peu plus foncé), heure écrite
+ *   au-dessus de chaque case ;
+ * - cases en pointillés : on voit où poser un post-it.
  *
  * L'indice montre une case : contour épais et plein et nom de l'activité
  * attendue écrit dedans. L'information ne repose donc jamais sur la couleur seule.
@@ -17,28 +16,24 @@
 import * as THREE from 'three';
 
 import {
-  abscissesHeures, abscissesJours, casesTableau, dimensionsPlanche, distanceEnTete, distanceLigne,
-  normalePupitre, pasGrille,
+  abscissesColonnes, casesJournee, dimensionsPlanche, distanceBandeHeures, distanceEnTete, distanceRangee,
+  nombreRangees, normalePupitre, pasGrille, placeCreneau,
 } from './disposition.js';
 import { ecrireTexteAjuste } from './dessins.js';
 
 /** Pixels par mètre des canevas (cases et étiquettes). */
 const PIXELS_PAR_METRE = 2000;
 
-/** Couleurs du tableau (contrastes mesurés avec `contraste()` sur les deux fonds de ligne). */
+/** Couleurs du pupitre (contrastes mesurés avec `contraste()` sur les deux fonds de rangée). */
 const COULEURS = Object.freeze({
-  /** Fonds des lignes, en alternance (première heure : clair). */
-  fondsLignes: Object.freeze(['#fbfaf6', '#ebe8df']),
-  /** Pointillés d'une case vide d'un jour travaillé : 5,5:1 au moins. */
+  /** Fonds des rangées, en alternance (première rangée : clair). */
+  fondsRangees: Object.freeze(['#fbfaf6', '#ebe8df']),
+  /** Pointillés d'une case vide : 5,5:1 au moins. */
   contour: '#5c5c5c',
   /** Contour de l'indice : 5,9:1 au moins. */
   contourIndice: '#8a4300',
-  /** Nom de l'activité dans la case montrée, nom d'un jour non travaillé : 7,2:1 au moins. */
+  /** Nom de l'activité dans la case montrée : 7,2:1 au moins. */
   texteDiscret: '#4a4a4a',
-  /** Contour épais des jours travaillés : 7,1:1 au moins. */
-  contourJour: '#1f4e79',
-  /** Hachures du week-end, derrière le nom du jour (décor : le texte garde son contraste). */
-  hachures: 'rgba(31, 78, 121, 0.16)',
 });
 
 /** Hauteur au-dessus de la planche des cases et étiquettes (évite le scintillement). */
@@ -52,23 +47,19 @@ const DECOLLEMENT = 0.0006;
  */
 
 /**
- * Le tableau de la semaine.
+ * Le pupitre de la journée.
  */
 export class Pupitre {
-  /** @type {(SurfaceDessinee & { indiceJour: number, indiceCreneau: number })[]} Dessins des cases. */
+  /** @type {(SurfaceDessinee & { indiceCreneau: number })[]} Dessins des cases. */
   #dessinsCases = [];
-  /** @type {SurfaceDessinee[]} Noms des jours, un par colonne. */
-  #enTetes = [];
-  /** @type {THREE.Mesh[]} Contours épais des colonnes, un par jour. */
-  #contoursJours = [];
-  /** @type {number[]} Jours mis en valeur. */
-  #joursMontres = [];
+  /** @type {THREE.Group} Repère local de la planche (x latéral, y normal, -z le long de la pente). */
+  #planche;
 
   /**
    * @param {typeof import('../config.js').CONFIG.planning} reglages - Réglages du jeu.
    */
   constructor(reglages) {
-    const { pupitre, creneaux, jours, table } = reglages;
+    const { pupitre, creneaux, table } = reglages;
     this.reglages = reglages;
     this.objet3D = new THREE.Group();
     this.objet3D.name = 'pupitre';
@@ -76,94 +67,83 @@ export class Pupitre {
     /** Orientation de la surface : un post-it posé dessus prend cette orientation. */
     this.orientation = new THREE.Quaternion().setFromEuler(new THREE.Euler(pupitre.angle, 0, 0));
     /** @type {import('./disposition.js').CaseTableau[]} Cases, centres sur la surface (repère de la scène). */
-    this.cases = casesTableau(jours.length, creneaux.length, pupitre, table.hauteur);
+    this.cases = casesJournee(creneaux.length, pupitre, table.hauteur);
     const { x, y, z } = normalePupitre(pupitre.angle);
     this.normale = new THREE.Vector3(x, y, z);
 
-    /** @type {{ indiceJour: number, indiceCreneau: number, texte: string } | null} Indice affiché. */
+    /** @type {{ indiceCreneau: number, texte: string } | null} Indice affiché. */
     this.indiceAffiche = null;
 
-    const dimensions = dimensionsPlanche(jours.length, creneaux.length, pupitre);
+    this.rangees = nombreRangees(creneaux.length, pupitre);
+    const dimensions = dimensionsPlanche(this.rangees, pupitre);
+    /** Place disponible pour la consigne, en haut du pupitre. */
+    this.tailleEnTete = { largeur: dimensions.largeur - 2 * pupitre.marge, hauteur: pupitre.hauteurEnTete };
     this.#construirePlanche(dimensions);
     this.#construireSupport(dimensions);
-    this.#redessiner();
+    this.#redessinerCases();
   }
 
   /**
    * Position du centre d'un post-it posé sur une case.
    *
-   * @param {number} indiceJour - Colonne.
-   * @param {number} indiceCreneau - Ligne.
+   * @param {number} indiceCreneau - Heure de la case.
    * @returns {THREE.Vector3}
    */
-  positionPose(indiceJour, indiceCreneau) {
-    const { centre } = this.cases.find((caseTableau) =>
-      caseTableau.indiceJour === indiceJour && caseTableau.indiceCreneau === indiceCreneau);
+  positionPose(indiceCreneau) {
+    const { centre } = this.cases[indiceCreneau];
     const decalage = this.reglages.postIt.epaisseur / 2 + DECOLLEMENT * 3;
     return new THREE.Vector3(centre.x, centre.y, centre.z).addScaledVector(this.normale, decalage);
   }
 
   /**
-   * Met en valeur les jours de la partie (contour épais, nom en gras, cases en
-   * pointillés). Ne redessine que si la liste change.
+   * Pose un objet plat (créé debout, face à +z) à la place de la consigne,
+   * en haut du pupitre.
    *
-   * @param {readonly number[]} indicesJours - Jours à mettre en valeur.
+   * @param {THREE.Object3D} objet3D - Objet à poser (le panneau des consignes).
    */
-  montrerJours(indicesJours) {
-    if (indicesJours.length === this.#joursMontres.length
-      && indicesJours.every((jour, rang) => jour === this.#joursMontres[rang])) {
-      return;
-    }
-    this.#joursMontres = [...indicesJours];
-    this.#redessiner();
+  poserEnTete(objet3D) {
+    const { pupitre } = this.reglages;
+    objet3D.rotation.x = -Math.PI / 2;
+    objet3D.position.set(0, pupitre.epaisseur + DECOLLEMENT * 2, -distanceEnTete(this.rangees, pupitre));
+    this.#planche.add(objet3D);
   }
 
   /**
    * Montre une case (indice) ou n'en montre aucune. Ne redessine que si
    * l'indice change.
    *
-   * @param {{ indiceJour: number, indiceCreneau: number, texte: string } | null} indice - Case et nom de l'activité attendue.
+   * @param {{ indiceCreneau: number, texte: string } | null} indice - Case et nom de l'activité attendue.
    */
   montrerIndice(indice) {
     const actuel = this.indiceAffiche;
-    if (actuel?.indiceJour === indice?.indiceJour && actuel?.indiceCreneau === indice?.indiceCreneau
-      && actuel?.texte === indice?.texte) {
+    if (actuel?.indiceCreneau === indice?.indiceCreneau && actuel?.texte === indice?.texte) {
       return;
     }
     this.indiceAffiche = indice;
     this.#redessinerCases();
   }
 
-  /** Redessine tout ce qui dépend des jours mis en valeur. */
-  #redessiner() {
-    this.#contoursJours.forEach((contour, indiceJour) => {
-      contour.visible = this.#joursMontres.includes(indiceJour);
-    });
-    this.#enTetes.forEach((enTete, indiceJour) => this.#dessinerEnTete(enTete, indiceJour));
-    this.#redessinerCases();
-  }
-
-  /** Redessine les cases (jours mis en valeur, indice). */
+  /** Redessine les cases (indice). */
   #redessinerCases() {
     const indice = this.indiceAffiche;
     for (const dessin of this.#dessinsCases) {
-      const estIndice = indice?.indiceJour === dessin.indiceJour && indice?.indiceCreneau === dessin.indiceCreneau;
-      this.#dessinerCase(dessin, estIndice ? indice.texte : null);
+      this.#dessinerCase(dessin, indice?.indiceCreneau === dessin.indiceCreneau ? indice.texte : null);
     }
   }
 
   /**
-   * Planche inclinée, rebord avant, cases, heures, noms des jours et contours des colonnes.
+   * Planche inclinée, rebord avant, cases et heures écrites.
    *
    * @param {{ largeur: number, longueurPente: number }} dimensions - Dimensions de la planche.
    */
   #construirePlanche({ largeur, longueurPente }) {
-    const { pupitre, creneaux, jours, table } = this.reglages;
+    const { pupitre, creneaux, table } = this.reglages;
     // Repère local de la planche : x latéral, y normal à la surface, -z le long de la pente.
     const planche = new THREE.Group();
     planche.position.set(0, table.hauteur, pupitre.avantZ);
     planche.rotation.x = pupitre.angle;
     this.objet3D.add(planche);
+    this.#planche = planche;
 
     const fond = new THREE.Mesh(
       new THREE.BoxGeometry(largeur, pupitre.epaisseur, longueurPente),
@@ -189,64 +169,49 @@ export class Pupitre {
      * @param {THREE.Mesh} maillage - Plan à poser.
      * @param {number} x - Position latérale.
      * @param {number} s - Distance le long de la pente.
-     * @param {number} niveau - Hauteur au-dessus de la planche, en multiples de `DECOLLEMENT`.
      */
-    const poser = (maillage, x, s, niveau) => {
-      maillage.position.set(x, pupitre.epaisseur + DECOLLEMENT * niveau, -s);
+    const poser = (maillage, x, s) => {
+      maillage.position.set(x, pupitre.epaisseur + DECOLLEMENT * 2, -s);
       planche.add(maillage);
     };
 
-    const pas = pasGrille(pupitre);
-    const abscisses = abscissesJours(jours.length, pupitre);
-    const sEnTete = distanceEnTete(creneaux.length, pupitre);
-
-    // Contour épais de chaque colonne : un plan foncé sous les cases, qui dépasse
-    // de la moitié de l'écart tout autour (visible seulement pour les jours travaillés).
-    const basColonne = pupitre.margeBas - pupitre.ecartCases / 2;
-    const hautColonne = sEnTete + pupitre.hauteurEnTete / 2 + pupitre.ecartCases / 2;
-    const matiereContour = new THREE.MeshStandardMaterial({ color: COULEURS.contourJour, roughness: 0.9 });
-    this.#contoursJours = abscisses.map((x) => {
-      const contour = new THREE.Mesh(new THREE.PlaneGeometry(pas, hautColonne - basColonne), matiereContour);
-      contour.rotation.x = -Math.PI / 2;
-      poser(contour, x, (basColonne + hautColonne) / 2, 1);
-      return contour;
-    });
-
-    this.#dessinsCases = this.cases.map(({ indiceJour, indiceCreneau }) => {
+    const abscisses = abscissesColonnes(pupitre.casesParRangee, pupitre);
+    this.#dessinsCases = this.cases.map(({ indiceCreneau }) => {
+      const { rangee, colonne } = placeCreneau(indiceCreneau, pupitre);
       const dessin = this.#creerSurfaceDessinee(pupitre.tailleCase, pupitre.tailleCase);
-      poser(dessin.maillage, abscisses[indiceJour], distanceLigne(indiceCreneau, creneaux.length, pupitre), 2);
-      return { ...dessin, indiceJour, indiceCreneau };
+      poser(dessin.maillage, abscisses[colonne], distanceRangee(rangee, this.rangees, pupitre));
+      return { ...dessin, indiceCreneau };
     });
 
-    this.#enTetes = abscisses.map((x) => {
-      const enTete = this.#creerSurfaceDessinee(pupitre.tailleCase, pupitre.hauteurEnTete);
-      poser(enTete.maillage, x, sEnTete, 2);
-      return enTete;
-    });
-
-    // Heures, à gauche et à droite de chaque ligne, sur le fond de la ligne.
-    for (const x of abscissesHeures(jours.length, pupitre)) {
+    // Heures écrites au-dessus de chaque rangée, une bande par rangée (sur le fond de la rangée).
+    const largeurBande = pupitre.casesParRangee * pasGrille(pupitre);
+    for (let rangee = 0; rangee < this.rangees; rangee++) {
+      const bande = this.#creerSurfaceDessinee(largeurBande, pupitre.hauteurBandeHeures);
+      poser(bande.maillage, 0, distanceBandeHeures(rangee, this.rangees, pupitre));
+      const { canevas, texture } = bande;
+      const contexte = canevas.getContext('2d');
+      contexte.fillStyle = COULEURS.fondsRangees[rangee % 2];
+      contexte.fillRect(0, 0, canevas.width, canevas.height);
+      const pixelsParColonne = canevas.width / pupitre.casesParRangee;
       creneaux.forEach((heure, indiceCreneau) => {
-        const etiquette = this.#creerSurfaceDessinee(pupitre.largeurHeure, pupitre.tailleCase);
-        poser(etiquette.maillage, x, distanceLigne(indiceCreneau, creneaux.length, pupitre), 2);
-        const { canevas, texture } = etiquette;
-        const contexte = canevas.getContext('2d');
-        contexte.fillStyle = COULEURS.fondsLignes[indiceCreneau % 2];
-        contexte.fillRect(0, 0, canevas.width, canevas.height);
+        const place = placeCreneau(indiceCreneau, pupitre);
+        if (place.rangee !== rangee) {
+          return;
+        }
         ecrireTexteAjuste(contexte, `${heure} h`, {
-          x: canevas.width / 2,
+          x: (place.colonne + 0.5) * pixelsParColonne,
           y: canevas.height / 2,
-          largeurMaximale: canevas.width * 0.9,
-          tailleMaximale: canevas.height * 0.4,
+          largeurMaximale: pixelsParColonne * 0.9,
+          tailleMaximale: canevas.height * 0.8,
           couleur: this.reglages.couleurTexte,
         });
-        texture.needsUpdate = true;
       });
+      texture.needsUpdate = true;
     }
   }
 
   /**
-   * Support du tableau : une planchette verticale sous son bord haut.
+   * Support du pupitre : une planchette verticale sous son bord haut.
    *
    * @param {{ largeur: number, longueurPente: number }} dimensions - Dimensions de la planche.
    */
@@ -288,51 +253,15 @@ export class Pupitre {
   }
 
   /**
-   * Dessine le nom d'un jour : en gras s'il est mis en valeur, hachures derrière
-   * s'il est du week-end.
+   * Dessine une case : vide (pointillés) ou montrée par l'indice.
    *
-   * @param {SurfaceDessinee} enTete - Surface à dessiner.
-   * @param {number} indiceJour - Jour.
-   */
-  #dessinerEnTete({ canevas, texture }, indiceJour) {
-    const jour = this.reglages.jours[indiceJour];
-    const estMontre = this.#joursMontres.includes(indiceJour);
-    const contexte = canevas.getContext('2d');
-    const { width: largeur, height: hauteur } = canevas;
-    contexte.fillStyle = `#${new THREE.Color(this.reglages.pupitre.couleur).getHexString()}`;
-    contexte.fillRect(0, 0, largeur, hauteur);
-    if (jour.weekEnd) {
-      contexte.strokeStyle = COULEURS.hachures;
-      contexte.lineWidth = 6;
-      contexte.beginPath();
-      for (let x = -hauteur; x < largeur; x += 18) {
-        contexte.moveTo(x, hauteur);
-        contexte.lineTo(x + hauteur, 0);
-      }
-      contexte.stroke();
-    }
-    ecrireTexteAjuste(contexte, jour.nom, {
-      x: largeur / 2,
-      y: hauteur / 2,
-      largeurMaximale: largeur * 0.92,
-      tailleMaximale: hauteur * 0.55,
-      couleur: estMontre ? this.reglages.couleurTexte : COULEURS.texteDiscret,
-      graisse: estMontre ? 'bold' : 'normal',
-    });
-    texture.needsUpdate = true;
-  }
-
-  /**
-   * Dessine une case : vide (pointillés si son jour est travaillé, unie sinon)
-   * ou montrée par l'indice.
-   *
-   * @param {SurfaceDessinee & { indiceJour: number, indiceCreneau: number }} dessin - Case à dessiner.
+   * @param {SurfaceDessinee & { indiceCreneau: number }} dessin - Case à dessiner.
    * @param {string | null} texteIndice - Nom de l'activité attendue, ou `null`.
    */
-  #dessinerCase({ canevas, texture, indiceJour, indiceCreneau }, texteIndice) {
+  #dessinerCase({ canevas, texture, indiceCreneau }, texteIndice) {
     const contexte = canevas.getContext('2d');
     const { width: largeur, height: hauteur } = canevas;
-    contexte.fillStyle = COULEURS.fondsLignes[indiceCreneau % 2];
+    contexte.fillStyle = COULEURS.fondsRangees[placeCreneau(indiceCreneau, this.reglages.pupitre).rangee % 2];
     contexte.fillRect(0, 0, largeur, hauteur);
 
     if (texteIndice !== null) {
@@ -346,7 +275,7 @@ export class Pupitre {
         tailleMaximale: hauteur * 0.2,
         couleur: COULEURS.texteDiscret,
       });
-    } else if (this.#joursMontres.includes(indiceJour)) {
+    } else {
       contexte.strokeStyle = COULEURS.contour;
       contexte.lineWidth = 5;
       contexte.setLineDash([14, 10]);

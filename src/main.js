@@ -5,17 +5,21 @@
  * dépendances) : chaque module reçoit ici ce dont il a besoin.
  *
  * « Mon planning » : des post-it (« Repas », « Lecture »…) à placer sur le
- * tableau de la semaine (colonnes : les jours ; lignes : les heures), incliné
- * devant le joueur.
+ * pupitre de la journée (les heures d'un jour, de 8 h à 21 h), incliné devant
+ * le joueur ; le tableau mural, derrière, montre toute la semaine.
  * - Niveau « placer » : une consigne à la fois (« Mardi, 12 heures : placez « Repas ». »).
- * - Niveau « retenir » : le planning complet est montré ; après « J'ai
- *   retenu », les post-it reviennent dans la réserve et on les replace de mémoire.
+ * - Niveau « retenir » : le planning complet est montré sur le tableau mural ;
+ *   après « J'ai retenu », les post-it arrivent dans la réserve, jour par
+ *   jour, et on les replace de mémoire sur le pupitre.
  * Un post-it posé sur la mauvaise case retourne doucement dans la réserve ;
  * « Un indice » (ou 30 secondes sans réussite) montre la bonne case.
+ * Quand une journée est finie, ses post-it s'envolent lentement vers le
+ * tableau mural, puis le pupitre passe au jour suivant.
  * Chaque partie réussie passe à l'étape suivante : un jour, puis deux, trois,
- * enfin toute la semaine (jours mis en valeur sur le tableau).
- * La réserve reçoit les post-it par paquets (7 au plus devant le tableau) :
- * quand un paquet est posé, le suivant descend doucement sur la table.
+ * enfin toute la semaine (jours mis en valeur sur le tableau mural).
+ * La réserve reçoit les post-it par paquets (un jour à la fois, 7 au plus
+ * devant le pupitre) : quand un paquet est posé, le suivant descend
+ * doucement sur la table.
  * « Ma semaine » propose à la place la vraie semaine de la personne (fichier
  * `donnees/ma-semaine.json`), toujours la même.
  */
@@ -40,6 +44,7 @@ import { Sons } from './interface/sons.js';
 import { validerActivites } from './jeu/activites.js';
 import { caseLaPlusProche, positionsReserve } from './jeu/disposition.js';
 import { Indice } from './jeu/indice.js';
+import { Mur } from './jeu/mur.js';
 import { PanneauConsigne } from './jeu/panneau.js';
 import { NIVEAUX, PHASES, Partie, nombreSuivant } from './jeu/partie.js';
 import { creerPostIt, libererPostIt } from './jeu/postIt.js';
@@ -204,8 +209,11 @@ function estMaSemaine() {
 scene.add(construireTable(planning.table));
 const pupitre = new Pupitre(planning);
 scene.add(pupitre.objet3D);
-const panneau = new PanneauConsigne(planning.panneau, planning.table.hauteur, planning.table.couleur);
-scene.add(panneau.objet3D);
+// La consigne est écrite en haut du pupitre : au-dessus, elle cacherait le tableau mural.
+const panneau = new PanneauConsigne(pupitre.tailleEnTete);
+pupitre.poserEnTete(panneau.objet3D);
+const mur = new Mur(planning);
+scene.add(mur.objet3D);
 const indice = new Indice(planning.indice);
 
 /** Choix du niveau sur l'accueil (boutons radio). */
@@ -220,6 +228,8 @@ function niveauChoisi() {
  * @typedef {object} PostItEnJeu
  * @property {ObjetDeplacable} objet - Post-it saisissable.
  * @property {import('./jeu/activites.js').Activite} activite - Son activité.
+ * @property {number} indiceJour - Jour de sa case dans le planning.
+ * @property {number} indiceCreneau - Heure de sa case dans le planning.
  * @property {number} rangPaquet - Paquet avec lequel il arrive dans la réserve.
  */
 
@@ -232,8 +242,10 @@ let indiceEtape = 0;
 let partie = null;
 /** @type {PostItEnJeu[]} */
 let postIts = [];
-/** @type {Set<ObjetDeplacable>} Post-it collés sur leur case (ils ne se reprennent plus). */
-const postItsPoses = new Set();
+/** @type {Map<ObjetDeplacable, { indiceJour: number, indiceCreneau: number }>} Post-it collés sur leur case (ils ne se reprennent plus). */
+const postItsPoses = new Map();
+/** @type {number | null} Paquet qui attend, pour arriver, la fin de l'envol de la journée précédente. */
+let paquetEnAttente = null;
 
 /**
  * Début d'une consigne : jour et heure (« Mardi, 12 heures »).
@@ -260,7 +272,8 @@ function afficherConsigne() {
     panneau.afficher(`${jourEtHeure(indiceJour, indiceCreneau)} : placez « ${activite.texte} ».`,
       'Besoin d’aide ? Pincez « Un indice ».');
   } else {
-    panneau.afficher('Replacez les post-it de mémoire.', 'Besoin d’aide ? Pincez « Un indice ».');
+    panneau.afficher(`${planning.jours[partie.jourEnCours].nom} : replacez les post-it de mémoire.`,
+      'Besoin d’aide ? Pincez « Un indice ».');
   }
 }
 
@@ -273,13 +286,21 @@ function retirerPostIts() {
   }
   postIts = [];
   postItsPoses.clear();
+  paquetEnAttente = null;
+  mur.vider();
+}
+
+/** Met en valeur sur le tableau mural les jours de la partie et le jour du pupitre. */
+function montrerJoursAuMur() {
+  const jourDuPupitre = partie.phase === PHASES.placement ? partie.jourEnCours : null;
+  mur.montrerJours(partie.jours, jourDuPupitre);
 }
 
 /**
  * Prépare une nouvelle partie : planning tiré au hasard, post-it du premier
  * paquet mélangés dans la réserve, les autres cachés en attendant leur tour
- * (au niveau « retenir », tous montrés sur le planning), jours de la partie
- * mis en valeur sur le tableau.
+ * (au niveau « retenir », tout le planning montré en étiquettes sur le
+ * tableau mural), jours de la partie mis en valeur sur le tableau mural.
  */
 function preparerPartie() {
   retirerPostIts();
@@ -287,7 +308,7 @@ function preparerPartie() {
     ? semainePersonnelle
     : tirerSemaine(activites, planning.creneaux, planning.jours.length, etapes[indiceEtape]);
   partie = new Partie(niveauChoisi(), affectations, planning.reserve.maximum);
-  pupitre.montrerJours(partie.jours);
+  montrerJoursAuMur();
 
   postIts = [...Array(partie.nombrePaquets).keys()].flatMap((rangPaquet) => {
     const paquet = partie.paquet(rangPaquet);
@@ -299,16 +320,16 @@ function preparerPartie() {
       // La place d'origine (retour en cas d'erreur) est la place dans la réserve.
       const objet = new ObjetDeplacable(objet3D, activite.id, scene, CONFIG.saisie);
       if (partie.phase === PHASES.memorisation) {
-        // Montré à sa place sur le planning, le temps de le mémoriser.
-        objet3D.position.copy(pupitre.positionPose(indiceJour, indiceCreneau));
-        objet3D.quaternion.copy(pupitre.orientation);
+        // Montré en étiquette sur le tableau mural, le temps de le mémoriser ; le post-it attend, caché.
+        mur.afficherEtiquette(activite, indiceJour, indiceCreneau);
+        objet3D.visible = false;
       } else if (rangPaquet === 0) {
         saisie.ajouterObjet(objet);
       } else {
         // Caché à sa place dans la réserve, en attendant son paquet.
         objet3D.visible = false;
       }
-      return { objet, activite, rangPaquet };
+      return { objet, activite, indiceJour, indiceCreneau, rangPaquet };
     });
   });
 
@@ -322,23 +343,15 @@ function preparerPartie() {
 }
 
 /**
- * « J'ai retenu » : les post-it du premier paquet reviennent dans la réserve,
- * dans un ordre nouveau, et deviennent saisissables à leur arrivée ; les
- * autres quittent le planning et attendent, cachés, leur paquet.
+ * « J'ai retenu » : le tableau mural se vide, les post-it du premier jour
+ * descendent dans la réserve et deviennent saisissables à leur arrivée ; les
+ * autres attendent, cachés, leur paquet.
  */
 function commencerPlacement() {
   partie.commencerPlacement();
-  const premierPaquet = postIts.filter((postIt) => postIt.rangPaquet === 0);
-  const places = positionsReserve(premierPaquet.length, planning.reserve, planning.table.hauteur, planning.postIt.epaisseur);
-  melanger(premierPaquet).forEach(({ objet }, rang) => {
-    objet.definirOrigine(new Vector3(places[rang].x, places[rang].y, places[rang].z));
-    objet.renvoyer(tempsCourant);
-  });
-  for (const { objet } of postIts.filter((postIt) => postIt.rangPaquet > 0)) {
-    objet.objet3D.visible = false;
-    objet.objet3D.position.copy(objet.positionOrigine);
-    objet.objet3D.quaternion.copy(objet.orientationOrigine);
-  }
+  mur.vider();
+  montrerJoursAuMur();
+  amenerPaquet(0);
   indice.nouvelleEtape(tempsCourant);
   afficherConsigne();
   afficherBoutons();
@@ -362,9 +375,29 @@ function amenerPaquet(rangPaquet) {
 }
 
 /**
- * Un post-it vient d'être lâché : sur sa case, il s'y colle ; ailleurs, il
- * retourne doucement dans la réserve (sans son d'erreur). Le dernier post-it
- * d'un paquet fait arriver le suivant.
+ * Libère le pupitre à la fin d'une journée : ses post-it s'envolent vers le
+ * tableau mural et se fondent dans leur étiquette (déjà affichée à la pose),
+ * une fois qu'ils ont fini de se coller sur le pupitre.
+ *
+ * @param {number} indiceJour - Journée terminée.
+ */
+function envoyerJourneeAuMur(indiceJour) {
+  const depart = tempsCourant + CONFIG.saisie.dureeRetour + 200;
+  for (const [objet, place] of postItsPoses) {
+    if (place.indiceJour === indiceJour) {
+      const { activite } = postIts.find((postIt) => postIt.objet === objet);
+      mur.recevoir(objet.objet3D, activite, indiceJour, place.indiceCreneau, depart);
+    }
+  }
+}
+
+/**
+ * Un post-it vient d'être lâché : sur une case du jour en cours qui l'attend,
+ * il s'y colle et son étiquette apparaît aussitôt sur le tableau mural ;
+ * ailleurs, il retourne doucement dans la réserve (sans son d'erreur). Le
+ * dernier post-it d'un paquet fait arriver le suivant ; le dernier d'une
+ * journée libère le pupitre (envol vers le tableau mural), et le jour
+ * suivant n'arrive qu'après l'envol.
  *
  * @param {ObjetDeplacable} objet - Post-it lâché.
  */
@@ -372,13 +405,20 @@ function surPostItLache(objet) {
   const centre = new Box3().setFromObject(objet.objet3D).getCenter(new Vector3());
   const caseVisee = caseLaPlusProche(centre, pupitre.cases, planning.partie.distanceAccrochage);
   const paquetAvant = partie.rangPaquet;
-  if (caseVisee === null || !partie.poser(objet.identifiant, caseVisee.indiceJour, caseVisee.indiceCreneau)) {
+  const jourAvant = partie.jourEnCours;
+  if (caseVisee === null || !partie.poser(objet.identifiant, jourAvant, caseVisee.indiceCreneau)) {
     objet.renvoyer(tempsCourant);
     return;
   }
-  postItsPoses.add(objet);
-  objet.deplacerVers(pupitre.positionPose(caseVisee.indiceJour, caseVisee.indiceCreneau), tempsCourant,
-    pupitre.orientation);
+  postItsPoses.set(objet, { indiceJour: jourAvant, indiceCreneau: caseVisee.indiceCreneau });
+  objet.deplacerVers(pupitre.positionPose(caseVisee.indiceCreneau), tempsCourant, pupitre.orientation);
+  // Le post-it reste sur le pupitre, et son étiquette apparaît aussitôt sur le tableau mural de la semaine.
+  const { activite } = postIts.find((postIt) => postIt.objet === objet);
+  mur.afficherEtiquette(activite, jourAvant, caseVisee.indiceCreneau);
+  const journeeFinie = partie.estTerminee || partie.jourEnCours !== jourAvant;
+  if (journeeFinie) {
+    envoyerJourneeAuMur(jourAvant);
+  }
   if (partie.estTerminee) {
     indice.terminer();
     sons.jouerReussite();
@@ -386,9 +426,15 @@ function surPostItLache(objet) {
     indice.nouvelleEtape(tempsCourant);
     sons.jouerAccrochage();
     if (partie.rangPaquet !== paquetAvant) {
-      amenerPaquet(partie.rangPaquet);
+      if (journeeFinie) {
+        // Le jour suivant arrive quand le pupitre est libre (boucle de rendu).
+        paquetEnAttente = partie.rangPaquet;
+      } else {
+        amenerPaquet(partie.rangPaquet);
+      }
     }
   }
+  montrerJoursAuMur();
   afficherConsigne();
   afficherBoutons();
 }
@@ -572,11 +618,16 @@ renderer.setAnimationLoop((temps) => {
       saisie.ajouterObjet(objet);
     }
   }
+  // Envol des journées terminées ; le pupitre libéré, le jour suivant arrive dans la réserve.
+  mur.mettreAJour(temps);
+  if (paquetEnAttente !== null && !mur.envolEnCours) {
+    amenerPaquet(paquetEnAttente);
+    paquetEnAttente = null;
+  }
 
-  // Indice : la case du prochain post-it à poser, avec son nom.
+  // Indice : la case du prochain post-it à poser, avec son nom (sur le pupitre, donc le jour en cours).
   const attendue = indice.estVisible(temps) ? partie.affectationAttendue : null;
   pupitre.montrerIndice(attendue && {
-    indiceJour: attendue.indiceJour,
     indiceCreneau: attendue.indiceCreneau,
     texte: attendue.activite.texte,
   });

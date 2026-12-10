@@ -33,12 +33,18 @@ test('le mélange garde tous les éléments et ne modifie pas la liste d’origi
   assert.deepEqual(liste, [1, 2, 3, 4, 5]);
 });
 
-test('avec le fichier livré, une journée peut remplir toutes les cases', () => {
-  assert.equal(nombreMaximal(ACTIVITES, CRENEAUX), CRENEAUX.length);
+test('avec le fichier livré, toutes les activités tiennent dans une même journée', () => {
+  assert.equal(nombreMaximal(ACTIVITES, CRENEAUX), Math.min(ACTIVITES.length, CRENEAUX.length));
+});
+
+test('avec le fichier livré, chaque heure de la journée peut recevoir une activité', () => {
+  for (const heure of CRENEAUX) {
+    assert.ok(ACTIVITES.some((activite) => activite.heures.includes(heure)), `aucune activité à ${heure} h`);
+  }
 });
 
 test('chaque activité tirée est à l’une de ses heures possibles, une seule par case', () => {
-  for (let nombre = 1; nombre <= CRENEAUX.length; nombre++) {
+  for (let nombre = 1; nombre <= nombreMaximal(ACTIVITES, CRENEAUX); nombre++) {
     for (let graine = 1; graine <= 60; graine++) {
       const planning = tirerPlanning(ACTIVITES, CRENEAUX, nombre, generateur(graine));
       assert.equal(planning.length, nombre);
@@ -52,8 +58,9 @@ test('chaque activité tirée est à l’une de ses heures possibles, une seule 
 });
 
 test('le planning est rangé dans l’ordre des heures', () => {
-  const cases = tirerPlanning(ACTIVITES, CRENEAUX, CRENEAUX.length, generateur(3)).map((element) => element.indiceCreneau);
-  assert.deepEqual(cases, [...CRENEAUX.keys()]);
+  const cases = tirerPlanning(ACTIVITES, CRENEAUX, nombreMaximal(ACTIVITES, CRENEAUX), generateur(3))
+    .map((element) => element.indiceCreneau);
+  assert.deepEqual(cases, [...cases].sort((a, b) => a - b));
 });
 
 test('le hasard varie les plannings', () => {

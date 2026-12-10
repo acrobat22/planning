@@ -1,9 +1,12 @@
 [
-  { "id": "petit-dejeuner", "texte": "Petit déjeuner", "couleur": "#f3e3c3", "icone": "tasse", "heures": [8] },
-  { "id": "repas", "texte": "Repas", "couleur": "#ffe27a", "icone": "assiette", "heures": [12, 20] },
+  { "id": "petit-dejeuner", "texte": "Petit déjeuner", "couleur": "#f3e3c3", "icone": "tasse", "heures": [8, 9] },
+  { "id": "repas", "texte": "Repas", "couleur": "#ffe27a", "icone": "assiette", "heures": [12, 13, 19, 20] },
   { "id": "medicaments", "texte": "Médicaments", "couleur": "#f9bfd0", "icone": "pilule", "heures": [8, 12, 20] },
-  { "id": "promenade", "texte": "Promenade", "couleur": "#a9d6f5", "icone": "arbre", "heures": [8, 15] },
-  { "id": "lecture", "texte": "Lecture", "couleur": "#b8e6a6", "icone": "livre", "heures": [8, 15, 20] },
-  { "id": "telephone", "texte": "Téléphoner", "couleur": "#ffc98f", "icone": "telephone", "heures": [8, 15, 20] },
-  { "id": "sieste", "texte": "Sieste", "couleur": "#d9cbf5", "icone": "lune", "heures": [15] }
+  { "id": "promenade", "texte": "Promenade", "couleur": "#a9d6f5", "icone": "arbre", "heures": [10, 11, 15, 16, 17] },
+  { "id": "lecture", "texte": "Lecture", "couleur": "#b8e6a6", "icone": "livre", "heures": [10, 11, 16, 17, 18, 21] },
+  { "id": "telephone", "texte": "Téléphoner", "couleur": "#ffc98f", "icone": "telephone", "heures": [10, 11, 17, 18] },
+  { "id": "sieste", "texte": "Sieste", "couleur": "#d9cbf5", "icone": "lune", "heures": [14, 15] },
+  { "id": "conference", "texte": "Conférence", "couleur": "#b5e2dc", "icone": "micro", "heures": [10, 11, 15, 16] },
+  { "id": "jeux-de-societe", "texte": "Jeux de société", "couleur": "#e3e89c", "icone": "de", "heures": [14, 15, 16, 17] },
+  { "id": "film", "texte": "Film", "couleur": "#c9d3ea", "icone": "clap", "heures": [16, 17, 18, 20, 21] }
 ]

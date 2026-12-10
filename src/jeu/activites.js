@@ -10,7 +10,7 @@
  */
 
 /** Icônes disponibles pour les post-it (dessinées par `dessins.js`). */
-export const ICONES = Object.freeze(['tasse', 'assiette', 'livre', 'arbre', 'pilule', 'telephone', 'lune']);
+export const ICONES = Object.freeze(['tasse', 'assiette', 'livre', 'arbre', 'pilule', 'telephone', 'lune', 'micro', 'de', 'clap']);
 
 /** Format accepté pour les couleurs : `#rrggbb`. */
 const FORMAT_COULEUR = /^#[0-9a-fA-F]{6}$/;

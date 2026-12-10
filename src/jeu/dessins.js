@@ -245,4 +245,74 @@ export const DESSINS_ICONES = Object.freeze({
     contexte.lineTo(etoileX, etoileY + branche);
     contexte.stroke();
   },
+
+  /** Micro sur pied (conférence) : tête pleine, support en arc, pied et socle. */
+  micro(contexte, centreX, centreY, taille, couleur) {
+    preparerTrait(contexte, couleur, taille);
+    // Tête du micro : une gélule debout, pleine.
+    const demiLargeur = taille * 0.11;
+    const haut = centreY - taille * 0.4;
+    const bas = centreY + taille * 0.02;
+    contexte.beginPath();
+    contexte.arc(centreX, haut + demiLargeur, demiLargeur, Math.PI, 0);
+    contexte.arc(centreX, bas - demiLargeur, demiLargeur, 0, Math.PI);
+    contexte.closePath();
+    contexte.fill();
+    // Support en arc autour du bas de la tête.
+    contexte.beginPath();
+    contexte.arc(centreX, centreY - taille * 0.08, taille * 0.2, 0, Math.PI);
+    contexte.stroke();
+    // Pied et socle.
+    contexte.beginPath();
+    contexte.moveTo(centreX, centreY + taille * 0.12);
+    contexte.lineTo(centreX, centreY + taille * 0.38);
+    contexte.moveTo(centreX - taille * 0.18, centreY + taille * 0.38);
+    contexte.lineTo(centreX + taille * 0.18, centreY + taille * 0.38);
+    contexte.stroke();
+  },
+
+  /** Dé à jouer (jeux de société) : carré aux coins arrondis, cinq points pleins. */
+  de(contexte, centreX, centreY, taille, couleur) {
+    preparerTrait(contexte, couleur, taille);
+    const demiCote = taille * 0.34;
+    const arrondi = taille * 0.08;
+    contexte.beginPath();
+    contexte.roundRect(centreX - demiCote, centreY - demiCote, demiCote * 2, demiCote * 2, arrondi);
+    contexte.stroke();
+    const ecart = taille * 0.17;
+    const points = [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]];
+    for (const [x, y] of points) {
+      contexte.beginPath();
+      contexte.arc(centreX + x * ecart, centreY + y * ecart, taille * 0.055, 0, Math.PI * 2);
+      contexte.fill();
+    }
+  },
+
+  /** Clap de cinéma (film) : ardoise en contour, claquette rayée entrouverte au-dessus. */
+  clap(contexte, centreX, centreY, taille, couleur) {
+    preparerTrait(contexte, couleur, taille);
+    const gauche = centreX - taille * 0.38;
+    const largeur = taille * 0.76;
+    const hautArdoise = centreY - taille * 0.08;
+    // Ardoise.
+    contexte.strokeRect(gauche, hautArdoise, largeur, taille * 0.44);
+    // Bande rayée en haut de l'ardoise.
+    contexte.fillRect(gauche, hautArdoise, largeur, taille * 0.1);
+    // Claquette, entrouverte autour de sa charnière (à gauche), avec des rayures.
+    contexte.save();
+    contexte.translate(gauche, hautArdoise - taille * 0.04);
+    contexte.rotate(-0.3);
+    contexte.fillRect(0, -taille * 0.1, largeur, taille * 0.1);
+    contexte.globalCompositeOperation = 'destination-out';
+    for (let x = taille * 0.1; x < largeur; x += taille * 0.17) {
+      contexte.beginPath();
+      contexte.moveTo(x, -taille * 0.1);
+      contexte.lineTo(x + taille * 0.07, -taille * 0.1);
+      contexte.lineTo(x + taille * 0.02, 0);
+      contexte.lineTo(x - taille * 0.05, 0);
+      contexte.closePath();
+      contexte.fill();
+    }
+    contexte.restore();
+  },
 });

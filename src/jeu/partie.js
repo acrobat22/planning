@@ -4,13 +4,16 @@
  * - Niveau « placer » (découverte) : une consigne à la fois, jour par jour
  *   dans l'ordre des heures ; on pose le post-it sur la bonne case.
  *
- * Une même activité peut revenir plusieurs fois dans la semaine (le repas
- * lundi et mardi) : on suit donc les cases remplies, et un post-it « Repas »
- * va dans n'importe quelle case « Repas » encore vide.
+ * Une même activité peut revenir plusieurs fois dans une journée (le repas
+ * à midi et le soir, dans « Ma semaine ») : on suit donc les cases remplies,
+ * et un post-it « Repas » va dans n'importe quelle case « Repas » encore vide
+ * du jour en cours.
  *
  * Réserve par paquets : seuls `taillePaquet` post-it tiennent devant le
- * tableau. Le planning est découpé dans l'ordre (jour par jour, puis par
- * heure) ; quand tous les post-it d'un paquet sont posés, le suivant arrive.
+ * pupitre. Le planning est découpé jour par jour (un paquet ne mélange jamais
+ * deux jours : le pupitre ne montre qu'une journée), puis par `taillePaquet`
+ * dans l'ordre des heures ; quand tous les post-it d'un paquet sont posés, le
+ * suivant arrive. Le jour en cours est celui du paquet en cours.
  * - Niveau « retenir » (mémoire) : le planning complet est d'abord montré
  *   (phase de mémorisation, aussi longue que voulu), puis les post-it
  *   reviennent dans la réserve et on les replace de mémoire.
@@ -39,6 +42,8 @@ export class Partie {
   #remplies = new Set();
   /** @type {string[]} Activités des post-it du paquet courant déjà posés. */
   #posesDuPaquet = [];
+  /** @type {Required<import('./tirage.js').Affectation>[][]} Paquets, jour par jour. */
+  #paquets = [];
 
   /**
    * @param {string} niveau - L'un de `NIVEAUX`.
@@ -56,6 +61,7 @@ export class Partie {
     this.niveau = niveau;
     this.affectations = affectations;
     this.taillePaquet = taillePaquet;
+    this.#paquets = decouperEnPaquets(affectations, taillePaquet);
     /** Rang du paquet dans la réserve (0 = premier). */
     this.rangPaquet = 0;
     /** Phase en cours : la mémorisation n'existe qu'au niveau « retenir ». */
@@ -75,10 +81,12 @@ export class Partie {
    * @param {string} idActivite - Activité du post-it lâché.
    * @param {number} indiceJour - Colonne de la case visée.
    * @param {number} indiceCreneau - Ligne de la case visée.
-   * @returns {boolean} `true` si cette case attend cette activité et est encore vide (le post-it y reste).
+   * @returns {boolean} `true` si cette case, du jour en cours, attend cette activité et est encore vide (le post-it y reste).
    */
   poser(idActivite, indiceJour, indiceCreneau) {
-    if (this.phase !== PHASES.placement || !this.#resteDuPaquet().includes(idActivite)) {
+    // Seul le jour en cours est sur le pupitre : les autres jours attendent leur tour.
+    if (this.phase !== PHASES.placement || indiceJour !== this.jourEnCours
+      || !this.#resteDuPaquet().includes(idActivite)) {
       return false;
     }
     const rang = this.affectations.findIndex((element, indice) => !this.#remplies.has(indice)
@@ -107,12 +115,17 @@ export class Partie {
    * @returns {Required<import('./tirage.js').Affectation>[]}
    */
   paquet(rang) {
-    return this.affectations.slice(rang * this.taillePaquet, (rang + 1) * this.taillePaquet);
+    return this.#paquets[rang];
   }
 
   /** @returns {number} Nombre de paquets. */
   get nombrePaquets() {
-    return Math.ceil(this.affectations.length / this.taillePaquet);
+    return this.#paquets.length;
+  }
+
+  /** @returns {number} Jour montré sur le pupitre : celui du paquet en cours (le dernier une fois la partie finie). */
+  get jourEnCours() {
+    return this.#paquets[this.rangPaquet][0].indiceJour;
   }
 
   /**
@@ -153,6 +166,27 @@ export class Partie {
   get estTerminee() {
     return this.phase === PHASES.terminee;
   }
+}
+
+/**
+ * Découpe un planning (rangé jour par jour, puis par heure) en paquets : un
+ * paquet par jour, coupé en plusieurs s'il dépasse la taille de la réserve.
+ *
+ * @param {readonly Required<import('./tirage.js').Affectation>[]} affectations - Planning rangé.
+ * @param {number} taillePaquet - Nombre de post-it tenant à la fois dans la réserve.
+ * @returns {Required<import('./tirage.js').Affectation>[][]}
+ */
+export function decouperEnPaquets(affectations, taillePaquet) {
+  const paquets = [];
+  for (const affectation of affectations) {
+    const dernier = paquets.at(-1);
+    if (dernier && dernier[0].indiceJour === affectation.indiceJour && dernier.length < taillePaquet) {
+      dernier.push(affectation);
+    } else {
+      paquets.push([affectation]);
+    }
+  }
+  return paquets;
 }
 
 /**

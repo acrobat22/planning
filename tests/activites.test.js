@@ -40,7 +40,7 @@ test('sans heures possibles, une activité peut aller à toutes les heures', () 
 });
 
 test('les heures possibles doivent exister dans le planning', () => {
-  assert.throws(() => validerActivites([{ ...ACTIVITE, heures: [13] }], CRENEAUX), /« heures »/);
+  assert.throws(() => validerActivites([{ ...ACTIVITE, heures: [22] }], CRENEAUX), /« heures »/);
   assert.throws(() => validerActivites([{ ...ACTIVITE, heures: [] }], CRENEAUX), /« heures »/);
 });
 
@@ -61,9 +61,9 @@ test('le contraste suit la définition WCAG', () => {
   assert.equal(contraste('#777777', '#777777'), 1);
 });
 
-test('le fichier livré est valide, avec le petit déjeuner à 8 heures', () => {
+test('le fichier livré est valide, avec le petit déjeuner à 8 ou 9 heures', () => {
   const activites = validerActivites(FICHIER, CRENEAUX);
-  assert.deepEqual(activites.find((activite) => activite.id === 'petit-dejeuner').heures, [8]);
+  assert.deepEqual(activites.find((activite) => activite.id === 'petit-dejeuner').heures, [8, 9]);
 });
 
 test('le texte des post-it contraste d’au moins 7:1 avec chaque couleur', () => {
